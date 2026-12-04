@@ -1,45 +1,101 @@
 # HybridX
 
-Proof of concept: drive Carrera HYBRID cars from a web page over Web Bluetooth.
+Drive Carrera HYBRID cars from your phone's browser over Bluetooth. You don't need to install an app or create an account.
 
-## Run
+Try it here: <https://l4ci.github.io/HybridX/>
+
+Hold your phone sideways. Your left thumb works the gas and brake, and your right thumb steers.
+
+> HybridX is a hobby project and has no connection to Carrera or Stadlbauer Marketing + Vertrieb GmbH. "Carrera" and "HYBRID" are their trademarks.
+
+## Which browser?
+
+The page needs Web Bluetooth, which only some browsers have.
+
+| Device | Browser |
+|---|---|
+| Android | Chrome or Edge |
+| Windows, macOS, Linux, ChromeOS | Chrome or Edge |
+| iPhone, iPad | Bluefy, a free browser from the App Store. Safari and the other iOS browsers can't use Bluetooth. |
+
+Firefox and desktop Safari don't support Web Bluetooth either.
+
+Close the official Carrera app before you connect, because a car accepts only one Bluetooth connection at a time.
+
+## Features
+
+### Drive modes
+
+In arcade mode, the gas position sets the speed directly. Let go and the car stops, and the steering centres itself.
+
+Realistic mode turns the gas into a pedal for a small drivetrain simulation with 5 gears, a rev limiter, a torque curve, drag and engine braking. Lift off and the car rolls out. The brake gets stronger the further you pull, and holding it at a standstill puts the car in reverse. The steering stays where you leave it, like a real wheel.
+
+### Gearbox
+
+Realistic mode has an automatic or a manual gearbox. For manual, pick one of three shifters:
+
+- Swipe (the default): flick your gas thumb sideways from the centre, right to shift up and left to shift down. Small − and + marks next to the thumb show the directions and flash on each shift.
+- Paddles: − and + buttons.
+- H-pattern stick: a gear lever under the gauge, with neutral and a reverse gear.
+
+The gearbox refuses a downshift that would over-rev the engine.
+
+### Controls
+
+Drive with two thumb sliders, or switch to a steering wheel with brake and gas pedals. On a computer, the arrow keys or WASD steer and drive, Space stops, and Q and E shift. A gamepad works too: the stick steers, RT is gas, LT is brake, and LB and RB shift.
+
+### Dashboard
+
+The gauge shows speed in km/h or mph, the revs and the current gear. The engine sound is synthesised in the browser and follows revs and load. A lap timer counts laps each time the car crosses the start/finish tile and shows the last and best lap. The settings menu also has the battery level, engine on/off, headlights, blinker, track assist and the driving-assist level.
+
+### Connection
+
+If the Bluetooth link drops, the app reconnects to the same car by itself. After a reconnect the gas stays locked until you lift your thumb, so the car can't take off on its own.
+
+## Run it locally
 
 ```sh
-node test.mjs                # protocol self-test (checksums vs. captures of the official app)
-python3 -m http.server 8000  # Web Bluetooth needs http://localhost or https
+python3 -m http.server 8000   # or: npm start
 ```
 
-Open <http://localhost:8000> in **Chrome or Edge** (Safari and Firefox lack Web Bluetooth).
-On iPhone/iPad no browser has Web Bluetooth. Use the free **Bluefy** app and open the HTTPS (Tailscale) URL in it.
-Close the official Carrera app first. A car accepts only one BLE connection.
+Open <http://localhost:8000> in Chrome or Edge. Web Bluetooth only works over `https://` or on `http://localhost`, so to use a phone, serve the page over HTTPS, for example with [Tailscale Serve](https://tailscale.com/kb/1312/serve).
 
-## Protocol (summary)
+## Tests
 
-- BLE Nordic UART Service `6e400001-…`. Write commands to RX `6e400002-…`, notifications come on TX `6e400003-…`. The device name starts with `HYBRID`.
-- The car expects a 20-byte command frame about every 45 ms:
-  `AF 00 00 00 00 00 | throttle | steer | 80 | steer | 60 00 01 00 | flags | 04 00 00 00 | crc8`
-- throttle = `0xDF + delta` (mod 256). Reverse below delta -95 wraps to forward. This PoC clamps reverse to -64, the deepest value confirmed safe.
-- steer = signed delta (-127..127), positive = right.
-- flags (byte 14): `0x01` brake light, `0x02` headlights, `0x04` blink, `0x20` track mode (car reads the track and holds its lane), `0x80` free mode.
-- crc8: polynomial `0x31`, init `0xFF`, computed over bytes 0–18.
-- Notifications: byte 10 battery (raw), byte 11 counter, byte 12 track tile code (`0xFF` = none).
+```sh
+npm install
+npm test                        # protocol, drivetrain and lap-timer unit tests
+npx playwright install chromium
+npm run test:e2e                # browser tests with a fake Bluetooth car
+```
 
-## Sources
+## Protocol notes
 
-The protocol comes from community reverse engineering of the BLE traffic. This project contains only an independent implementation of those protocol facts.
+The protocol comes from community reverse engineering of the Bluetooth traffic. HybridX is an independent implementation of it.
 
-## Drive modes
+- BLE Nordic UART service `6e400001-…`. Commands go to RX `6e400002-…`, and notifications arrive on TX `6e400003-…`. The device name starts with `HYBRID`.
+- The car expects a 20-byte command about every 45 ms:
+  `AF 00 00 00 00 00 | throttle | steer | 80 | steer | assist 00 01 00 | flags | 04 00 00 00 | crc8`
+- throttle = `0xDF + delta` (mod 256). Below about −95 the value wraps around into forward, so HybridX limits reverse to −64.
+- steer = signed delta (−127…127); positive is right.
+- flags (byte 14): `0x01` brake light, `0x02` headlights, `0x04` blinker, `0x20` track mode, `0x80` free mode.
+- crc8: polynomial `0x31`, init `0xFF`, over bytes 0–18.
+- Notifications: byte 10 battery (raw), byte 11 counter, byte 12 track tile (`0xFF` = none).
 
-- **Arcade:** the left thumb position is the speed command.
-- **Realistic:** the left thumb is a pedal into a drivetrain simulation (`sim.js`): 5 gears, rpm with a limiter, torque curve, drag and engine braking. Off the gas the car rolls out. Pull down to brake; hold it at standstill to engage reverse (R). Gearbox **Manual** or **Auto**. Setting *Shifter* picks how Manual shifts: paddles − / +, an H-pattern stick (adds N and an R gear, R only at standstill), or a swipe (default: a quick sideways flick of the gas thumb that starts at the centre, right = up; the return to the centre is no shift). Keys Q / E and gamepad LB / RB work with all three. Braking is progressive (force ∝ pedal²; full brake 80% → 0 in about 2.3 s). The steering stays where you leave it; arcade self-centres. Engine sound is synthesised with Web Audio (`engine-sound.js`); on iPhone the ring/silent switch mutes it.
-- The gauge shows scale speed: full throttle = the "gauge top speed" setting (km/h or mph). All settings are in the ⚙ menu.
+Still unverified on a real car: what the assist levels do, the battery scale, and the start/finish tile codes the lap timer uses.
 
-Tests: `node test.mjs` (protocol), `node sim.test.mjs` (simulation).
+## Project layout
 
-## Controls and UI
+```
+index.html        markup
+css/app.css       styles
+js/               app modules (Bluetooth, input, gauge, shifters, laps, help)
+protocol.js       command frames, checksum, telemetry
+sim.js            drivetrain simulation
+engine-sound.js   Web Audio engine sound
+tests/            Playwright end-to-end tests
+```
 
-- **Controls** (⚙ menu): *Sliders* (two thumb sliders; green centre band = straight) or *Steering wheel + pedals* (turn the wheel round its centre, 90° = full lock, self-centring; brake and gas pedals, slide down for more).
-- **Engine** button: off = no drive, no lights, no sound.
-- Engine sound plays in both modes; arcade uses a hidden automatic gearbox for the pitch only.
-- `?` buttons open short help texts; the `?` in the top bar explains the current controls.
-- The splash screen's "tap to start" is also the user gesture iOS needs before it plays audio.
+## License
+
+[MIT](LICENSE)
