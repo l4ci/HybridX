@@ -44,6 +44,7 @@ const HELP = {
 };
 
 function openHelp(topic) {
+  if (!HELP[topic]) return;                               // unknown topic (e.g. stale cached help.js): do nothing
   const [title, html] = HELP[topic]();
   $('helpTitle').textContent = title;
   $('helpText').innerHTML = Array.isArray(html) ? html.join('') : html;

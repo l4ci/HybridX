@@ -219,7 +219,10 @@
   }
 
   /* ---- Diagnostics page (diag.html): a tool page, it scrolls ---- */
-  html.diag, body.diag { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; }
+  /* Only the document scrolls. If body were a scroll container too (overflow:auto) it would catch the
+     touch, could not scroll itself, and overscroll-behavior:none would stop the scroll reaching the page. */
+  html.diag { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: auto; }
+  body.diag { height: auto; overflow: visible; overscroll-behavior: auto; }
   body.diag { min-height: 100dvh; display: block; }
   body.diag input, body.diag textarea, body.diag pre, body.diag code { -webkit-user-select: text; user-select: text; }
   .dbar { position: sticky; top: 0; z-index: 10; padding: 6px 0; margin-bottom: 8px; background: #07050fee; backdrop-filter: blur(4px); }

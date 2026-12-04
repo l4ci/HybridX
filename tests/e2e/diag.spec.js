@@ -198,3 +198,9 @@ test('rolling raw list keeps at most 30 notifications', async ({ diag: p }) => {
   for (let i = 0; i < 40; i++) await pushTile(p, i % 5);
   await expect.poll(() => p.evaluate(() => document.getElementById('rawList').textContent.split('\n').length)).toBe(30);
 });
+
+test('a touch drag scrolls the page (body must not swallow the scroll)', async ({ diag: p }) => {
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Input.synthesizeScrollGesture', { x: 420, y: 250, yDistance: -300, gestureSourceType: 'touch' });
+  await expect.poll(() => p.evaluate(() => scrollY)).toBeGreaterThan(100);
+});

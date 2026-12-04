@@ -89,3 +89,11 @@ for (const [name, custom] of sizes) {
     });
   }
 }
+
+test('settings link to the source on GitHub opens in a new tab', async ({ page }) => {
+  await page.goto('/');
+  await page.click('#splash'); await page.click('#openConfig');
+  const a = page.locator('#configPanel a[href="https://github.com/l4ci/HybridX"]');
+  await expect(a).toBeVisible();
+  await expect(a).toHaveAttribute('target', '_blank');
+});
