@@ -5,7 +5,11 @@
 //   onDisconnect()      the link is gone (user or car); fires after cleanup
 //   onTelemetry(t)      a parsed telemetry packet (see parseTelemetry in protocol.js)
 //   onError(message)    connect failed for a reason the user should see
-// `status` is 'idle' | 'connecting' | 'connected'. `active` is true while a characteristic can be written.
+//   onLinkLost()        the car dropped the link on its own; reconnecting starts (the app zeroes the controls)
+//   onReconnect(device) a reconnect worked; onConnect fires first
+// `status` is 'idle' | 'connecting' | 'connected' | 'reconnecting'. `active` is true while a characteristic can be written.
+// Auto-reconnect: if the link drops and the user did not ask for it, gatt.connect() is retried on the SAME
+// device (no chooser) after 0.5 s, 1 s, 2 s, then every 4 s, until it works or disconnect() is called.
 import { NUS_SERVICE, NUS_RX, NUS_TX, DEVICE_NAME_PREFIX, SEND_INTERVAL_MS, parseTelemetry } from '../protocol.js';
 
 // Why Web Bluetooth is missing, in words the user can act on. null = supported.
@@ -22,6 +26,7 @@ export function bluetoothProblem() {
 
 // MIN_GAP_MS caps the send rate so fast finger moves do not flood the car.
 const MIN_GAP_MS = 25;
+const RETRY_MS = [500, 1000, 2000, 4000];   // the last value repeats
 
 export class Ble {
   // getPacket(): returns the command bytes to send right now.
@@ -31,34 +36,31 @@ export class Ble {
     this.device = null;
     this.rx = null;
     this.sent = 0; this.recv = 0;        // packet counters; the app resets them once a second
-    this.onStatus = this.onConnect = this.onDisconnect = this.onTelemetry = this.onError = () => {};
+    this.tx = null;
+    this.onStatus = this.onConnect = this.onDisconnect = this.onTelemetry = this.onError = this.onLinkLost = this.onReconnect = () => {};
     this._timer = null; this._writing = false; this._pending = false; this._lastWrite = 0; this._gapTimer = null;
-    this._onGattDisconnected = () => this._cleanup();
+    this._userDisconnect = false; this._attempt = 0; this._retryTimer = null;
+    this._onGattDisconnected = () => this._gattDisconnected();
     this._onNotify = (ev) => this._notify(ev);
   }
 
   get active() { return this.rx !== null; }
 
   async connect() {
+    this._userDisconnect = false;
     this.status = 'connecting';
     try {
+      this.device?.removeEventListener('gattserverdisconnected', this._onGattDisconnected);
       this.device = await navigator.bluetooth.requestDevice({
         filters: [{ namePrefix: DEVICE_NAME_PREFIX }],
         optionalServices: [NUS_SERVICE],
       });
       this.device.addEventListener('gattserverdisconnected', this._onGattDisconnected);
       this.onStatus(`connecting to ${this.device.name}…`);
-      const server = await this.device.gatt.connect();
-      const svc = await server.getPrimaryService(NUS_SERVICE);
-      this.rx = await svc.getCharacteristic(NUS_RX);
-      const tx = await svc.getCharacteristic(NUS_TX);
-      tx.addEventListener('characteristicvaluechanged', this._onNotify);
-      await tx.startNotifications();
-      this.status = 'connected';
-      this.onStatus(this.device.name);
+      await this._link();
       this.onConnect(this.device);
-      this._timer = setInterval(() => this.pump(), SEND_INTERVAL_MS);   // heartbeat: the car expects a steady stream
     } catch (e) {
+      this._dropLink();
       this.status = 'idle';
       this.onStatus('not connected');
       // User closed the chooser: not an error worth a red box.
@@ -66,14 +68,76 @@ export class Ble {
     }
   }
 
+  // GATT setup shared by the first connect and every reconnect: service, characteristics,
+  // notifications, heartbeat. Throws if any step fails. The listener is removed first so a
+  // reconnect on the same characteristic object never doubles the telemetry.
+  async _link() {
+    const server = await this.device.gatt.connect();
+    const svc = await server.getPrimaryService(NUS_SERVICE);
+    const rx = await svc.getCharacteristic(NUS_RX);
+    const tx = await svc.getCharacteristic(NUS_TX);
+    this.tx?.removeEventListener('characteristicvaluechanged', this._onNotify);
+    tx.removeEventListener('characteristicvaluechanged', this._onNotify);
+    tx.addEventListener('characteristicvaluechanged', this._onNotify);
+    await tx.startNotifications();
+    if (this.status !== 'connecting' && this.status !== 'reconnecting') throw new Error('cancelled');     // the user pressed Disconnect meanwhile
+    this.rx = rx; this.tx = tx;
+    this.status = 'connected';
+    this.onStatus(this.device.name);
+    clearInterval(this._timer);
+    this._timer = setInterval(() => this.pump(), SEND_INTERVAL_MS);   // heartbeat: the car expects a steady stream
+  }
+
+  _dropLink() { clearInterval(this._timer); this._timer = null; this.rx = null; }
+
   // Sends one last packet (the caller has already zeroed the controls), then drops the link.
+  // While reconnecting this is the "Cancel": it stops the retries.
   async disconnect() {
+    this._userDisconnect = true;
+    if (this.status === 'reconnecting') {
+      clearTimeout(this._retryTimer); this._retryTimer = null;
+      try { this.device?.gatt.disconnect(); } catch {}   // also aborts an attempt that is in flight
+      return this._cleanup();
+    }
     if (this.rx) { try { await this._write(this.getPacket()); } catch {} }
     this.device?.gatt.disconnect();
   }
 
+  _gattDisconnected() {
+    if (this.status === 'reconnecting' || this.status === 'idle') return;   // our own cleanup, or a failed attempt
+    if (this.status === 'connected' && !this._userDisconnect) return this._startReconnect();
+    this._cleanup();
+  }
+
+  _startReconnect() {
+    this._dropLink();
+    this.status = 'reconnecting'; this._attempt = 1;
+    this.onLinkLost();
+    this._scheduleRetry();
+  }
+
+  _scheduleRetry() {
+    this.onStatus(`reconnecting… (attempt ${this._attempt})`);
+    const wait = RETRY_MS[Math.min(this._attempt, RETRY_MS.length) - 1];
+    this._retryTimer = setTimeout(() => this._retry(), wait);
+  }
+
+  async _retry() {
+    this._retryTimer = null;
+    try {
+      await this._link();
+    } catch {
+      this._dropLink();
+      if (this.status !== 'reconnecting') return;       // cancelled while the attempt was running
+      this._attempt++;
+      return this._scheduleRetry();
+    }
+    this.onConnect(this.device);
+    this.onReconnect(this.device);
+  }
+
   _cleanup() {
-    clearInterval(this._timer); this._timer = null; this.rx = null;
+    this._dropLink();
     this.status = 'idle';
     this.onStatus('disconnected');
     this.onDisconnect();

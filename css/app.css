@@ -1,7 +1,7 @@
   /* ---- Neon theme ---- */
   :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif;
           --bg: #07050f; --panel: #110c20; --panel2: #171030; --line: #2b2150; --text: #ece9ff; --muted: #8e87b8;
-          --cyan: #00f0ff; --magenta: #ff2bd6; --violet: #8a5cff; --ok: #39ff88; --danger: #ff3b6b;
+          --cyan: #00f0ff; --magenta: #ff2bd6; --violet: #8a5cff; --ok: #39ff88; --warn: #ffa31a; --danger: #ff3b6b;
           --accent: var(--magenta); --glow-c: 0 0 10px #00f0ff88; --glow-m: 0 0 12px #ff2bd699; }
   /* A fixed app screen: no page scroll, no pull-to-refresh, no zoom, no text selection. */
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
@@ -21,6 +21,7 @@
   .brand { font-weight: 800; letter-spacing: .18em; font-size: 13px; color: var(--cyan); text-shadow: var(--glow-c); }
   .brand b { color: var(--magenta); text-shadow: var(--glow-m); }
   .muted { color: var(--muted); font-size: 13px; }
+  #status.reconnecting { color: var(--warn); text-shadow: 0 0 8px #ffa31a88; }
   .tele { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
   #notice { display: none; background: #3a0d2e; border: 1px solid var(--danger); padding: 8px; border-radius: 8px; font-size: 14px; }
   #notice.show { display: block; }
@@ -52,8 +53,24 @@
           box-shadow: var(--glow-m), 0 2px 10px #000a; }
   .label { position: absolute; font-size: 11px; color: var(--muted); letter-spacing: .12em; pointer-events: none; }
 
+  /* Lap strip over the top of the gauge column; flashes green on a new best, magenta on reset */
+  #laps { position: absolute; top: 0; left: 0; right: 0; height: 16px; padding: 0; border: 0; background: none; border-radius: 6px;
+          justify-content: center; gap: 7px; font-size: 11px; letter-spacing: .04em; white-space: nowrap; overflow: hidden;
+          color: var(--muted); font-variant-numeric: tabular-nums; }
+  #laps b { color: var(--cyan); font-weight: 700; }
+  #laps #lapNo, #laps #lapNow { color: var(--text); font-weight: 700; }
+  #laps.flash-best { animation: lapBest .9s ease-out; }
+  #laps.flash-reset { animation: lapReset .5s ease-out; }
+  @keyframes lapBest { 0%, 60% { background: #39ff8855; box-shadow: 0 0 12px var(--ok); } 100% { background: none; box-shadow: none; } }
+  @keyframes lapReset { 0% { background: #ff2bd666; box-shadow: var(--glow-m); } 100% { background: none; box-shadow: none; } }
+  /* Shown while the gas lock holds the output at 0 after a reconnect */
+  #gasHint { display: none; position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); padding: 2px 10px; border-radius: 999px;
+             border: 1px solid var(--warn); background: #2a1a05ee; color: var(--warn); font-size: 11px; font-weight: 700;
+             letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
+  #gasHint.show { display: block; }
+
   /* Gauge */
-  #center { position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  #center { position: relative; min-height: 0; padding-top: 18px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
   #gauge { width: 100%; height: 100%; max-height: 100%; filter: drop-shadow(0 0 4px #00f0ff40); }
   #gauge .face { fill: #0c0818; stroke: var(--line); stroke-width: 1; }
   #gauge .tick { stroke: #5a4f8c; stroke-width: 2; }

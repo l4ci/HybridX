@@ -6,15 +6,23 @@ import { test as base, expect } from '@playwright/test';
 //   st    = signed steering   b[7] as int8
 //   fl    = flags byte        b[14]
 // Also tracks AudioContext instances in window.__ac.
+//
+// window.__bt controls the fake car:
+//   drop()          fire 'gattserverdisconnected' (the car went away)
+//   failNext = n    the next n gatt.connect() calls reject
+//   connects        gatt.connect() calls so far; requests = requestDevice() calls so far
+//   notify(tile, batt)  push a 20-byte telemetry notification (byte 10 battery, byte 12 tile; null = 0xff)
 const FAKE_BLUETOOTH = `
 (() => {
   window.__w = [];
   window.__ac = [];
   const AC = window.AudioContext;
   if (AC) window.AudioContext = class extends AC { constructor(...a) { super(...a); window.__ac.push(this); } };
-  const ch = (uuid) => ({
+  const bt = window.__bt = { connects: 0, requests: 0, failNext: 0, connected: false, drop: null, notify: null };
+  const chars = {};
+  const ch = (uuid) => chars[uuid] ??= Object.assign(new EventTarget(), {
     uuid,
-    addEventListener() {},
+    value: null,
     startNotifications: async () => {},
     writeValue: async (x) => {
       const b = new Uint8Array(x.buffer ? x.buffer.slice(x.byteOffset, x.byteOffset + x.byteLength) : x);
@@ -26,16 +34,27 @@ const FAKE_BLUETOOTH = `
       });
     },
   });
+  const device = Object.assign(new EventTarget(), { name: 'HYBRID-FAKE' });
+  const gone = () => { bt.connected = false; device.dispatchEvent(new Event('gattserverdisconnected')); };
+  device.gatt = {
+    connect: async () => {
+      bt.connects++;
+      if (bt.failNext > 0) { bt.failNext--; throw new DOMException('fake connect failure', 'NetworkError'); }
+      bt.connected = true;
+      return { getPrimaryService: async () => ({ getCharacteristic: async (u) => ch(u) }) };
+    },
+    disconnect() { if (bt.connected) setTimeout(gone, 0); },   // like the real thing: the event comes after
+  };
+  bt.drop = gone;
+  bt.notify = (tile, batt = 150) => {
+    const b = new Uint8Array(20); b[10] = batt; b[12] = tile === null ? 0xff : tile;
+    const tx = ch('6e400003-b5a3-f393-e0a9-e50e24dcca9e');
+    tx.value = new DataView(b.buffer);
+    tx.dispatchEvent(new Event('characteristicvaluechanged'));
+  };
   Object.defineProperty(navigator, 'bluetooth', { value: {
     getAvailability: async () => true,
-    requestDevice: async () => ({
-      name: 'HYBRID-FAKE',
-      addEventListener() {},
-      gatt: {
-        connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async (u) => ch(u) }) }),
-        disconnect() {},
-      },
-    }),
+    requestDevice: async () => { bt.requests++; return device; },
   } });
 })();
 `;
@@ -80,6 +99,12 @@ export async function connect(page) {
   await page.click('#connect');
   await expect.poll(() => page.evaluate(() => window.__w.length)).toBeGreaterThan(0);
 }
+
+// Fake-car controls (see FAKE_BLUETOOTH)
+export const dropLink = (page) => page.evaluate(() => window.__bt.drop());
+export const failNextConnects = (page, n) => page.evaluate((k) => { window.__bt.failNext = k; }, n);
+export const btStats = (page) => page.evaluate(() => ({ connects: window.__bt.connects, requests: window.__bt.requests }));
+export const pushTile = (page, tile) => page.evaluate((t) => window.__bt.notify(t), tile);
 
 export const lastWrite = (page) => page.evaluate(() => window.__w.at(-1));
 export const writeCount = (page) => page.evaluate(() => window.__w.length);

@@ -75,6 +75,8 @@
     <button class="paddle real-only manual-only" id="shiftDown" title="Shift down (Q)">−</button>
   </div>
   <div id="center">
+    <button id="laps" title="Lap timer: tap to reset"><span id="lapNo">LAP –</span><span id="lapNow">-:--.-</span><span>LAST <b id="lapLast">-:--.-</b></span><span>BEST <b id="lapBest">-:--.-</b></span></button>
+    <div id="gasHint">lift gas to drive</div>
     <svg id="gauge" viewBox="0 0 200 200" aria-label="Speed gauge">
       <circle class="face" cx="100" cy="100" r="90"/>
       <g id="ticks"></g>
@@ -149,6 +151,8 @@
       <select id="assist"></select>
       <span class="lbl"><svg class="ic"><use href="#i-signal"/></svg>Telemetry <button class="help" data-help="telemetry">?</button></span>
       <span class="tele"><span id="tile">no tile</span> · <span id="rate">–</span></span>
+      <span class="lbl"><svg class="ic"><use href="#i-flag"/></svg>Lap timer <button class="help" data-help="laps">?</button></span>
+      <span class="lbl"><svg class="ic"><use href="#i-bt"/></svg>Reconnect <button class="help" data-help="reconnect">?</button></span>
     </div>
   </div>
 </div>

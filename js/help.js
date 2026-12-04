@@ -34,6 +34,11 @@ const HELP = {
     <p>The effect of High / Medium / Low / Off is <b>not yet known</b>. Try them and compare.</p>`],
   telemetry: () => ['Telemetry', `<p>The last track piece the car's sensor read, and how many command packets per second go out (↑) and come back (↓).</p>
     <p>About 22 per second while standing is normal; more while driving.</p>`],
+  laps: () => ['Lap timer', `<p>The strip above the gauge times your laps. The first time the car crosses the <b>start/finish</b> piece starts lap 1. Every later crossing ends a lap. Crossings less than 3 s apart are ignored.</p>
+    <p><b>Tap the strip</b> to reset it. Laps stay across a reconnect. A new best lap flashes green.</p>
+    <p>The tile codes for start/finish (0x01 and 0x0a) are <b>not verified</b> on a real track. If no lap counts, check the tile name under Telemetry.</p>`],
+  reconnect: () => ['Reconnect', `<p>If the car drops the link, the app tries again by itself: after 0.5 s, 1 s, 2 s, then every 4 s. The status line shows <b>reconnecting</b>. Press <b>Cancel</b> to stop.</p>
+    <p>The controls go to zero when the link drops. After a reconnect the gas stays off until you <b>lift your thumb and press again</b>.</p>`],
 };
 
 function openHelp(topic) {
