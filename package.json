@@ -1,0 +1,12 @@
+{
+  "name": "hybridx",
+  "version": "0.1.0",
+  "description": "Drive Carrera HYBRID cars from a web page over Web Bluetooth",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node test.mjs && node sim.test.mjs"
+  }
+}
