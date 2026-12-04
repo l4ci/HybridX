@@ -1,0 +1,53 @@
+// ---- Help pop-ups: every "?" button names its topic in data-help ----
+import { cfg } from './settings.js';
+import { $ } from './state.js';
+
+const HELP = {
+  drive: () => ['How to drive', (cfg.controls === 'wheel'
+    ? `<p><b>Left:</b> pedals. Brake left, gas right. Touch near the top for a little, slide down for more.</p>
+       <p><b>Right:</b> steering wheel. Put your thumb on it and turn it round its centre. A quarter turn (90°) is full lock. Let go and it returns to straight.</p>`
+    : `<p><b>Left thumb:</b> slide up for gas, down to brake.</p>
+       <p><b>Right thumb:</b> slide left / right to steer. The <b>green band</b> in the middle is straight ahead; the marker on the wheel turns green there. Let go and the wheels go straight.</p>`)
+    + `${cfg.mode === 'real'
+      ? `<p><b>Realistic mode:</b> lift off and the car rolls out. The steering stays where you leave it. ${
+          cfg.gearbox !== 'manual' ? 'Hold the brake at standstill to engage reverse (R).'
+          : cfg.shifter === 'stick' ? 'Shift with the H-pattern stick (R at standstill).'
+          : cfg.shifter === 'swipe' ? 'Shift with a quick sideways flick of the gas thumb: right = up, left = down. Hold the brake at standstill for reverse.'
+          : 'Shift with the <b>−</b> / <b>+</b> paddles. Hold the brake at standstill for reverse.'}</p>` : ''}
+       <p><b>Engine</b> button: off = no drive, no lights, no sound. Switching tabs or opening the settings stops the car.</p>
+       ${matchMedia('(pointer: fine)').matches ? '<p>Keyboard: arrows / WASD, Space = stop, Q / E = shift. Gamepad: stick steers, RT gas, LT brake, LB / RB shift.</p>' : ''}`],
+  mode: () => ['Mode', `<p><b>Arcade:</b> the gas control is the speed. Let go and the car stops and the steering centres.</p>
+    <p><b>Realistic:</b> the gas control is a pedal. The car accelerates through 5 gears, rolls out when you lift off, and brakes when you pull down. The steering stays where you leave it.</p>`],
+  gearbox: () => ['Gearbox', `<p><b>Manual:</b> shift with paddles, an H-pattern stick or a swipe on the gas (see Shifter). Shift up before the rev ring turns red. A gear that would over-rev the engine is refused and the gear flashes red.</p>
+    <p><b>Automatic:</b> the app shifts for you.</p>`],
+  shifter: () => ['Shifter', `<p><b>Paddles:</b> − and + buttons in the corners.</p>
+    <p><b>H-pattern stick:</b> a gear lever under the gauge, like in a car with a stick shift. Move it along the gate: 1-3-5 at the top, 2-4-R at the bottom, neutral (N) in the middle. In N the engine revs but the car does not drive. R only works at standstill; then gas drives backwards.</p>
+    <p><b>Swipe on gas:</b> while your thumb holds gas or brake, flick it quickly sideways from the centre: right = up, left = down. Then bring the thumb back to the centre and hold it there briefly before the next shift. Sliding back to the centre is no shift, and a slow sideways drift does not shift either. No buttons on the screen. Hold the brake at standstill for reverse.</p>`],
+  controls: () => ['Controls', `<p><b>Sliders:</b> two slide controls. Quick and precise.</p>
+    <p><b>Steering wheel + pedals:</b> turn a wheel with your right thumb, press gas and brake pedals with your left. Closer to a real car.</p>`],
+  sound: () => ['Sound', `<p>A synthesised engine that follows rpm and gas, in both modes.</p>
+    <p>iPhone: the <b>silent switch</b> mutes it. If you hear nothing, check the switch and tap the screen once.</p>`],
+  topSpeed: () => ['Top speed', `<p>The app does not measure the real speed. The gauge shows a <b>scale speed</b>: full throttle equals this value. Pick what feels right for your car.</p>`],
+  car: () => ['Car', `<p><b>Lights:</b> headlights. <b>Blink:</b> flashing headlights.</p>
+    <p><b>Track</b> (track assist): the car reads the codes in the Carrera track and keeps itself in its lane. Turn it off to drive freely, for example on the floor.</p>`],
+  assist: () => ['Assist', `<p>An assist level that the app sends to the car. <b>Default</b> is what the official Carrera app sends.</p>
+    <p>The effect of High / Medium / Low / Off is <b>not yet known</b>. Try them and compare.</p>`],
+  telemetry: () => ['Telemetry', `<p>The last track piece the car's sensor read, and how many command packets per second go out (↑) and come back (↓).</p>
+    <p>About 22 per second while standing is normal; more while driving.</p>`],
+};
+
+function openHelp(topic) {
+  const [title, html] = HELP[topic]();
+  $('helpTitle').textContent = title;
+  $('helpText').innerHTML = Array.isArray(html) ? html.join('') : html;
+  $('helpPop').classList.add('open');
+}
+
+export function initHelp() {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-help]');
+    if (b) { e.preventDefault(); e.stopPropagation(); openHelp(b.dataset.help); }
+  });
+  $('closeHelp').onclick = () => $('helpPop').classList.remove('open');
+  $('helpPop').addEventListener('pointerdown', (e) => { if (e.target === $('helpPop')) $('helpPop').classList.remove('open'); });
+}
