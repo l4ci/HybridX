@@ -611,6 +611,7 @@ function flashHint(dir, ok) {
     b.classList.remove('pop', 'nope');
     void b.offsetWidth;                                   // restart the animation on quick repeats
     b.classList.add(ok ? 'pop' : 'nope');
+    b.onanimationend = () => b.classList.remove('pop', 'nope');
   }
 }
 function doShift(dir, btn) {
@@ -705,21 +706,30 @@ for (const id of ['throttleZone', 'steerZone']) $(id).addEventListener('touchsta
 //   for REARM_MS. So sliding back from the side to the centre (and a little past it) is no shift.
 const SWIPE_PX = 36, SWIPE_MS = 250, CENTER_BAND = 18, REARM_MS = 120;
 function makeSwipe(el) {
-  let samples = [], armed = false, inBandSince = null;
+  let samples = [], armed = false, inBandSince = null, last = null;
   const offset = (e) => { const r = el.getBoundingClientRect(); return e.clientX - (r.left + r.width / 2); };
   return {
     reset(e) {                                            // touch start: armed if the thumb lands in the centre
-      samples = []; inBandSince = null;
+      samples = []; inBandSince = null; last = null;
       armed = Math.abs(offset(e)) < CENTER_BAND;
+      if (armed) inBandSince = performance.now();
     },
     feed(e) {
       if (cfg.mode !== 'real' || cfg.gearbox !== 'manual' || cfg.shifter !== 'swipe') return;
-      const t = performance.now(), x = offset(e);
+      const t = performance.now(), x = offset(e), prev = last;
+      last = [t, x];
       if (!armed) {
-        if (Math.abs(x) >= CENTER_BAND) { inBandSince = null; return; }
-        inBandSince ??= t;
-        if (t - inBandSince < REARM_MS) return;
-        armed = true; samples = [];
+        // A thumb that rests perfectly still sends no events. So the rest is measured up to the
+        // first move: if it leaves the band after a long enough rest, the flick starts at the rest point.
+        const rested = inBandSince !== null && t - inBandSince >= REARM_MS;
+        if (Math.abs(x) >= CENTER_BAND) {
+          if (!rested || !prev) { inBandSince = null; return; }
+          armed = true; samples = [[t - 1, prev[1]]];
+        } else {
+          inBandSince ??= t;
+          if (!rested) return;
+          armed = true; samples = [];
+        }
       }
       samples.push([t, x]);
       while (t - samples[0][0] > SWIPE_MS) samples.shift();
