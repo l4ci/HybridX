@@ -97,3 +97,18 @@ test('settings link to the source on GitHub opens in a new tab', async ({ page }
   await expect(a).toBeVisible();
   await expect(a).toHaveAttribute('target', '_blank');
 });
+
+test('start watchdog: a broken module shows the error and a reload button on the splash', async ({ page }) => {
+  await page.route('**/js/gauge.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const nothing = 1;' }));  // stale module: missing exports
+  await page.goto('/');
+  await page.click('#splash');
+  await expect(page.locator('#bootError')).toBeVisible();
+  await expect(page.locator('#bootError pre')).not.toBeEmpty();
+});
+
+test('start watchdog stays hidden when the app starts', async ({ page }) => {
+  await page.goto('/');
+  await page.click('#splash');
+  await page.waitForTimeout(600);
+  await expect(page.locator('#bootError')).toBeHidden();
+});

@@ -27,6 +27,11 @@
 </svg>
 
 <div id="splash">
+  <div id="bootError" hidden>
+    <b>HybridX could not start.</b> Often the browser mixed old and new files after an update.
+    <button onclick="location.reload()">Reload</button>
+    <pre></pre>
+  </div>
   <div class="sun"></div>
   <div class="grid"></div>
   <svg id="logo" viewBox="0 0 520 170" aria-label="HybridX">
@@ -176,6 +181,24 @@
   </div>
 </div>
 
+<!-- Start watchdog (classic script, runs even if the modules fail). After a deploy the browser can mix
+     cached old and new modules; one failed import stops the whole app and the splash would ignore taps.
+     Then show the error and a reload button instead of a dead screen. -->
+<script>
+  (function () {
+    var errors = [];
+    addEventListener('error', function (e) { errors.push(e.message || (e.target && e.target.src ? 'could not load ' + e.target.src : 'load error')); }, true);
+    addEventListener('unhandledrejection', function (e) { errors.push(String(e.reason && e.reason.message || e.reason)); });
+    function check() {
+      if (window.__hybridxReady) return;
+      var box = document.getElementById('bootError');
+      box.querySelector('pre').textContent = errors.join('\n') || 'The app did not start.';
+      box.hidden = false;
+    }
+    document.getElementById('splash').addEventListener('pointerdown', function () { setTimeout(check, 400); });
+    addEventListener('load', function () { setTimeout(check, 4000); });
+  })();
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

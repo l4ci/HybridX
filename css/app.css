@@ -288,3 +288,10 @@
   .chip.cur { border-color: var(--ok); color: var(--ok); box-shadow: 0 0 8px #39ff8866; }
   .rec { min-height: 1.2em; overflow-wrap: anywhere; }
   .cfg .lbl a { color: var(--cyan); }
+
+  /* Start watchdog message on the splash (see index.html) */
+  #bootError { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(92vw, 560px);
+               padding: 10px 14px; border: 1px solid #ff3355; border-radius: 10px; background: #1a0712ee; font-size: 13px; line-height: 1.4; }
+  #bootError[hidden] { display: none; }
+  #bootError button { margin-left: 8px; }
+  #bootError pre { margin: 6px 0 0; white-space: pre-wrap; font-size: 11px; color: #ff8aa0; max-height: 30vh; overflow: auto; }

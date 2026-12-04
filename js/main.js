@@ -185,3 +185,4 @@ applyCfg();
 
 startGauge();
 setInterval(loop, LOOP_MS);
+window.__hybridxReady = true;   // read by the start watchdog in index.html
