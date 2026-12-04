@@ -2,7 +2,7 @@
 
 Drive Carrera HYBRID cars from your phone's browser over Bluetooth. You don't need to install an app or create an account.
 
-Try it here: <https://l4ci.github.io/HybridX/>
+Try it here: <https://volkerotto.net/HybridX/>
 
 Hold your phone sideways. Your left thumb works the gas and brake, and your right thumb steers.
 
