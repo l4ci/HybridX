@@ -28,7 +28,7 @@ Close the official Carrera app before you connect, because a car accepts only on
 
 In arcade mode, the gas position sets the speed directly. Let go and the car stops, and the steering centres itself.
 
-Realistic mode turns the gas into a pedal for a small drivetrain simulation with 5 gears, a rev limiter, a torque curve, drag and engine braking. Lift off and the car rolls out. The brake gets stronger the further you pull, and holding it at a standstill puts the car in reverse. The steering stays where you leave it, like a real wheel.
+Realistic mode turns the gas into a pedal for a small drivetrain simulation with 5 gears, a rev limiter, a torque curve, drag and engine braking. The physics are to scale: the cars are 1:50 models with a top speed of about 1.8 m/s, which is about 324 km/h at scale, so the simulation uses the forces of a real GT3 car (0-100 km/h in about 3 s, braking at about 1.3 g). The Realism setting can switch to Boosted ×2, where everything happens twice as fast, which suits a small track better. Lift off and the car rolls out. The brake gets stronger the further you pull, and holding it at a standstill puts the car in reverse. The steering stays where you leave it, like a real wheel.
 
 ### Gearbox
 
@@ -42,7 +42,7 @@ The gearbox refuses a downshift that would over-rev the engine.
 
 ### Controls
 
-Drive with two thumb sliders, or switch to a steering wheel with brake and gas pedals. On a computer, the arrow keys or WASD steer and drive, Space stops, and Q and E shift. A gamepad works too: the stick steers, RT is gas, LT is brake, and LB and RB shift.
+Drive with two thumb sliders, or switch to a steering wheel with brake and gas pedals. A third option is tilt steering: brake pedal on the left, gas pedal on the right, and you steer by tilting the phone like a wheel. Use Reset centre in the settings while you hold the phone straight, and pick how far you must tilt for full lock (15 to 45 degrees). iPhones ask for motion access once, and Bluefy may not offer motion sensors at all. On a computer, the arrow keys or WASD steer and drive, Space stops, and Q and E shift. A gamepad works too: the stick steers, RT is gas, LT is brake, and LB and RB shift.
 
 ### Dashboard
 

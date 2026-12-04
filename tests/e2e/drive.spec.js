@@ -16,6 +16,7 @@ async function gasBrake(p) {
 
 test.describe('realistic mode', () => {
   test('paddle shift, speed gauge, coasting, mph, and the menu stops the car', async ({ app: p }) => {
+    test.setTimeout(90000);
     await connect(p);
     expect(await p.evaluate(() => document.querySelector('.bar').offsetHeight)).toBeLessThanOrEqual(40);
     await configure(p, { mode: 'real', shifter: 'paddles' });
@@ -41,7 +42,7 @@ test.describe('realistic mode', () => {
     for (let i = 0; i < 4; i++) { samples.push((await lastWrite(p)).thr); await p.waitForTimeout(800); }
     expect(samples[0]).toBeGreaterThan(samples[3]);
     for (let i = 1; i < samples.length; i++) expect(samples[i]).toBeLessThanOrEqual(samples[i - 1]);
-    await waitFrame(p, (f) => f.thr === 0, { timeout: 10000 });
+    await waitFrame(p, (f) => f.thr === 0, { timeout: 40000 });   // scale physics: a long roll-out
     await expect.poll(() => speedText(p), { timeout: 5000 }).toBe(0);
 
     // gauge scale and unit follow the unit setting
@@ -93,7 +94,8 @@ for (const mode of ['arcade', 'real']) {
       expect(speeds.length).toBeGreaterThan(30);
       expect(Math.min(...speeds)).toBeGreaterThan(30);               // actually moving
       expect(flips).toBeLessThanOrEqual(2);                          // monotone ramp / hold, not a flickering number
-      expect(Math.max(...speeds) - Math.min(...speeds)).toBeLessThan(mode === 'real' ? 6 : 25);
+      // realistic: scale physics still accelerate here, so only a smooth ramp is required (flips above)
+      if (mode === 'arcade') expect(Math.max(...speeds) - Math.min(...speeds)).toBeLessThan(25);
     });
   });
 }
@@ -118,13 +120,14 @@ test.describe('engine on/off', () => {
   });
 
   test('realistic: engine off while driving lets the car coast, off stays off, on restores lights', async ({ app: p }) => {
+    test.setTimeout(90000);
     await connect(p);
     await configure(p, { mode: 'real' });
     const T = await touchSession(p);
     const { gas, brake } = await gasBrake(p);
 
     await T.start([gas()]);
-    await p.waitForTimeout(1500);
+    await p.waitForTimeout(2500);
     const driving = await waitFrame(p, (f) => f.thr > 15);
     expect(driving.fl).toBe(DRIVING);
 
@@ -138,7 +141,7 @@ test.describe('engine on/off', () => {
     expect(later.fl).toBe(ENGINE_OFF);
 
     await T.end();
-    await waitFrame(p, (f) => f.thr === 0, { timeout: 12000 });    // coasted to a stop
+    await waitFrame(p, (f) => f.thr === 0, { timeout: 40000 });    // coasted to a stop (scale physics: slow)
 
     await T.start([brake]);                                        // holding brake at standstill: no reverse
     await p.waitForTimeout(1000);

@@ -86,8 +86,21 @@
 
   /* Controls: sliders (default) or steering wheel + pedals */
   .wheel-only { display: none !important; }
-  body.wheelctl .wheel-only { display: flex !important; }
-  body.wheelctl .slider-only { display: none !important; }
+  body.wheelctl .wheel-only, body.tiltctl .wheel-only { display: flex !important; }
+  body.wheelctl .slider-only, body.tiltctl .slider-only, body.tiltctl #wheel { display: none !important; }
+  /* Tilt + pedals: brake pedal in the left zone, gas pedal moved into the right zone (main.js applyCfg) */
+  .tilt-only { display: none !important; }
+  body.tiltctl .tilt-only { display: revert !important; }
+  body.tiltctl #steerZone > #gasPedal { position: absolute; inset: 10px; }
+  body.real:not(.auto):not(.hstick):not(.swipeshift).tiltctl #steerZone > #gasPedal { top: 76px; }   /* room for the + paddle */
+  /* Steering indicator under the gauge: bar with a centre mark and a dot that goes green when straight */
+  body.tiltctl #center { flex-direction: column; gap: 4px; }
+  body.tiltctl #gauge { flex: 1 1 0; min-height: 0; height: auto; }
+  body.tiltctl #gasHint { bottom: 22px; }
+  #tiltBar { position: relative; flex: none; width: 86%; height: 14px; box-sizing: border-box; border-radius: 999px; border: 1px solid var(--line); background: #0c0818; }
+  #tiltBar i { position: absolute; top: 2px; bottom: 2px; left: 50%; width: 2px; margin-left: -1px; background: var(--ok); opacity: .7; }
+  #tiltDot { position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--magenta); box-shadow: var(--glow-m); }
+  #tiltDot.straight { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
   #pedals { position: absolute; inset: 10px; gap: 10px; }
   body.real:not(.auto):not(.hstick):not(.swipeshift) #pedals { top: 76px; }          /* room for the − paddle */
   .pedal { position: relative; flex: 1; border-radius: 12px; border: 2px solid var(--line); overflow: hidden; touch-action: none;
@@ -178,6 +191,15 @@
     #helpCard { font-size: 13px; line-height: 1.38; }
     #helpText p { margin-bottom: 5px; }
   }
+  @media (max-height: 340px) {   /* tilt adds a settings row: squeeze the grid a little more */
+    .cfg { gap: 3px 10px; }
+    .cfg .btns { flex-wrap: nowrap; gap: 4px; }
+    .cfg .btns button { padding: 3px 6px; }
+    .cfg-foot { gap: 2px 12px; font-size: 12px; }
+    .cfg-foot .ic { display: none; }
+  }
+  .cfg-foot { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
+  @media (max-height: 430px) { .cfg-foot { margin-top: 6px; padding-top: 5px; } }
   .help { width: 20px; height: 20px; padding: 0; justify-content: center; border-radius: 50%; font-size: 12px; font-weight: 700;
           border-color: var(--violet); color: var(--violet); background: transparent; }
 

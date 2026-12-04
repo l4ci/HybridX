@@ -12,11 +12,13 @@ function keyState(dir) {
 }
 
 let padWasActive = false;
+// True while the keyboard or a gamepad is steering: tilt must not fight it.
+export const manualSteering = () => keys.has('left') || keys.has('right') || padWasActive;
 const padShift = { lb: false, rb: false };
 // Polled from the main loop; `stop` is the app's hard stop.
 export function pollGamepad(stop) {
   const gp = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
-  if (!gp) return;
+  if (!gp) { padWasActive = false; return; }
   const dz = (v) => (Math.abs(v) < 0.08 ? 0 : v);
   const steer = dz(gp.axes[0] ?? 0);
   const throttle = (gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0);

@@ -1,4 +1,5 @@
-// Touch controls: thumb sliders, steering wheel, pedals, shift paddles.
+// Touch controls: thumb sliders, steering wheel, pedals, shift paddles. (Tilt steering lives in tilt.js and
+// reuses the pedals: the gas pedal moves into the right zone, see applyCfg in main.js.)
 import { cfg } from './settings.js';
 import { $, state, ble } from './state.js';
 import { makeSwipe } from './swipe.js';
@@ -42,6 +43,8 @@ export function render() {
   const rot = cfg.controls === 'wheel' ? wheelAngle : state.steer * WHEEL_LOCK_DEG;
   $('wheelRot').setAttribute('transform', `rotate(${rot} 100 100)`);
   $('wheelMark').classList.toggle('straight', state.steer === 0);
+  $('tiltDot').style.left = `${50 + state.steer * 46}%`;
+  $('tiltDot').classList.toggle('straight', state.steer === 0);
 }
 
 // ---- Thumb zones: each owns one axis and one finger, springs back to 0 on release ----
@@ -70,7 +73,7 @@ function thumbZone(zoneId, trackId, axis) {
     render();
   };
   zone.addEventListener('pointerdown', (e) => {
-    if (pointer !== null || cfg.controls === 'wheel') return;
+    if (pointer !== null || cfg.controls !== 'sliders') return;
     pointer = e.pointerId; zone.setPointerCapture(e.pointerId); zone.classList.add('active');
     if (axis === 'steer') steerFinger = true;
     swipe.reset(e);

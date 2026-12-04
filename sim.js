@@ -6,16 +6,24 @@
 export const GEAR_TOP = [0.25, 0.42, 0.6, 0.8, 1.0];
 export const REVERSE_MAX = 0.5;     // the protocol allows only about half power backwards
 
-const DRIVE = 0.16;                 // drive force scale; divided by gear top speed, so low gears pull harder
-const DRAG = 0.04;                  // air drag, * v^2
-const ROLL = 0.035;                 // rolling resistance, always on while moving
-const ENGINE_BRAKE = 0.11;          // extra slow-down off the gas, * rpm
-const BRAKE = 0.25;                 // full brake force, speed units per second (on top of drag and engine braking)
+// Scale physics. The HYBRID cars are 1:50 models with a top speed of about 1.8 m/s, which is
+// 1.8 * 50 = 90 m/s (324 km/h) at scale. So speed 1 = 90 m/s at scale, and the forces below are a
+// real GT3 car's (about 410 kW, 1300 kg) converted with a_norm = a / V_REF. The car then speeds up
+// and slows down on the gauge the way a real GT3 car would: 0-100 km/h in about 3.5 s.
+const V_REF = 90;                   // m/s at scale for speed 1
+const G = 9.81 / V_REF;             // 1 g in speed units per second
+const POWER = 315 / (V_REF * V_REF); // power-to-weight 315 W/kg, normalised
+const TRACTION = 1.0 * G;           // slicks: about 1 g before the wheels spin
+const DRIVE = POWER / 0.89;         // 0.89 = peak of torque(rpm) * rpm, so full power at the limiter
+const DRAG = 0.0373;                // air drag * v^2: drag + roll = full power exactly at speed 1
+const ROLL = 0.15 / V_REF;          // rolling resistance, about 0.015 g
+const ENGINE_BRAKE = 0.15 * G;      // engine braking off the gas at the limiter, * rpm
+const BRAKE = 1.3 * G;              // full brake: about 1.3 g on top of drag and engine braking
 // Brake force grows with the square of the pedal: light pedal = gentle, full pedal = full force.
 const brakeForce = (pedal) => BRAKE * pedal * pedal;
 const SHIFT_TIME = 0.12;            // no drive while the clutch is open
 const REVERSE_HOLD = 0.4;           // hold the brake this long at standstill to engage reverse
-const REVERSE_ACCEL = 0.25;
+const REVERSE_ACCEL = 0.35 * G;    // reverse gear is short: gentle
 const STOPPED = 0.005;
 const AUTO_UP_RPM = 0.9, AUTO_DOWN_RPM = 0.35;
 
@@ -76,6 +84,9 @@ export function reset(sim) {
 export function step(sim, pedal, dt) {
   const gas = Math.max(0, pedal), brake = Math.max(0, -pedal);
   sim.shiftLeft = Math.max(0, sim.shiftLeft - dt);
+  // Realism "boosted": physics runs on a faster clock (sim.boost = 2 halves every time to speed or
+  // to stop, top speed unchanged). Control timings (shift pause, reverse hold) keep the real clock.
+  const pdt = dt * (sim.boost || 1);
 
   // Neutral: the engine revs with the gas, nothing reaches the wheels.
   if (sim.gear === NEUTRAL) {
@@ -94,8 +105,8 @@ export function step(sim, pedal, dt) {
       back = brake * REVERSE_ACCEL;
       braking = brakeForce(gas);
     }
-    v -= back * dt;
-    if (v < 0) v = Math.min(0, v + (braking + ROLL) * dt);   // brake and rolling resistance pull towards 0
+    v -= back * pdt;
+    if (v < 0) v = Math.min(0, v + (braking + ROLL) * pdt);   // brake and rolling resistance pull towards 0
     v = Math.max(-REVERSE_MAX, v);
     if (v >= 0) {
       v = 0;
@@ -108,7 +119,7 @@ export function step(sim, pedal, dt) {
 
   if (sim.gear === NEUTRAL) {
     // Rolling in neutral: only drag, rolling resistance and brakes.
-    if (sim.v > 0) sim.v = Math.max(0, sim.v - (DRAG * sim.v * sim.v + ROLL + brakeForce(brake)) * dt);
+    if (sim.v > 0) sim.v = Math.max(0, sim.v - (DRAG * sim.v * sim.v + ROLL + brakeForce(brake)) * pdt);
     return sim.v;
   }
 
@@ -126,13 +137,13 @@ export function step(sim, pedal, dt) {
   // The drive cuts at rpm 1; the flag has a small band so it does not flicker between cut steps.
   sim.limiter = gas > 0.05 && rpm >= 0.99;
   let acc = 0;
-  if (sim.shiftLeft === 0 && rpm < 1) acc += gas * torque(rpm) * DRIVE / top;
+  if (sim.shiftLeft === 0 && rpm < 1) acc += Math.min(TRACTION, gas * torque(rpm) * DRIVE / top);
   if (sim.v > 0) {
     acc -= DRAG * sim.v * sim.v + ROLL;
-    if (gas < 0.05) acc -= ENGINE_BRAKE * Math.min(rpm, 1);
+    if (gas < 0.05) acc -= ENGINE_BRAKE * (0.5 + 0.5 * Math.min(rpm, 1));   // pumping losses: some even at low rpm
     acc -= brakeForce(brake);
   }
-  sim.v = Math.min(Math.max(0, sim.v + acc * dt), top * 1.0);
+  sim.v = Math.min(Math.max(0, sim.v + acc * pdt), top * 1.0);
 
   if (sim.auto && sim.shiftLeft === 0) {
     const r = sim.v / GEAR_TOP[sim.gear - 1];

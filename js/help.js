@@ -3,7 +3,10 @@ import { cfg } from './settings.js';
 import { $ } from './state.js';
 
 const HELP = {
-  drive: () => ['How to drive', (cfg.controls === 'wheel'
+  drive: () => ['How to drive', (cfg.controls === 'tilt'
+    ? `<p><b>Left:</b> brake pedal. <b>Right:</b> gas pedal. Touch near the top for a little, slide down for more.</p>
+       <p><b>Steering:</b> hold the phone like a steering wheel and tilt it. Top edge to the right steers right. The bar under the gauge shows the steering and its dot turns green when straight. If straight ahead feels off, hold the phone straight and tap <b>Reset centre</b> in the settings.</p>`
+    : cfg.controls === 'wheel'
     ? `<p><b>Left:</b> pedals. Brake left, gas right. Touch near the top for a little, slide down for more.</p>
        <p><b>Right:</b> steering wheel. Put your thumb on it and turn it round its centre. A quarter turn (90°) is full lock. Let go and it returns to straight.</p>`
     : `<p><b>Left thumb:</b> slide up for gas, down to brake.</p>
@@ -18,13 +21,20 @@ const HELP = {
        ${matchMedia('(pointer: fine)').matches ? '<p>Keyboard: arrows / WASD, Space = stop, Q / E = shift. Gamepad: stick steers, RT gas, LT brake, LB / RB shift.</p>' : ''}`],
   mode: () => ['Mode', `<p><b>Arcade:</b> the gas control is the speed. Let go and the car stops and the steering centres.</p>
     <p><b>Realistic:</b> the gas control is a pedal. The car accelerates through 5 gears, rolls out when you lift off, and brakes when you pull down. The steering stays where you leave it.</p>`],
+  realism: () => ['Realism', `<p><b>Scale 1:50:</b> the car speeds up and slows down like a real GT3 race car at the gauge speed: 0-100 km/h in about 3 s, 0-200 in about 9 s, a full stop from 250 km/h in about 5 s. On a small track you seldom see top speed, as on a short real circuit.</p>
+    <p><b>Boosted ×2:</b> everything happens twice as fast (0-100 km/h in about 1.6 s). Same top speed. More fun on a small track.</p>`],
   gearbox: () => ['Gearbox', `<p><b>Manual:</b> shift with paddles, an H-pattern stick or a swipe on the gas (see Shifter). Shift up before the rev ring turns red. A gear that would over-rev the engine is refused and the gear flashes red.</p>
     <p><b>Automatic:</b> the app shifts for you.</p>`],
   shifter: () => ['Shifter', `<p><b>Paddles:</b> − and + buttons in the corners.</p>
     <p><b>H-pattern stick:</b> a gear lever under the gauge, like in a car with a stick shift. Move it along the gate: 1-3-5 at the top, 2-4-R at the bottom, neutral (N) in the middle. In N the engine revs but the car does not drive. R only works at standstill; then gas drives backwards.</p>
     <p><b>Swipe on gas:</b> while your thumb holds gas or brake, flick it quickly sideways from the centre: right = up, left = down. Then bring the thumb back to the centre and hold it there briefly before the next shift. Sliding back to the centre is no shift, and a slow sideways drift does not shift either. No buttons on the screen. Hold the brake at standstill for reverse.</p>`],
   controls: () => ['Controls', `<p><b>Sliders:</b> two slide controls. Quick and precise.</p>
-    <p><b>Steering wheel + pedals:</b> turn a wheel with your right thumb, press gas and brake pedals with your left. Closer to a real car.</p>`],
+    <p><b>Wheel + pedals:</b> turn a wheel with your right thumb, press gas and brake pedals with your left. Closer to a real car.</p>
+    <p><b>Tilt + pedals:</b> tilt the phone to steer. Brake pedal on the left, gas pedal on the right. iPhone asks for motion access once.</p>`],
+  tiltDeg: () => ['Tilt sensitivity', `<p>How far you tilt the phone for full steering lock: 15° is nervous, 45° is relaxed. Hold the phone like a steering wheel. Tilting towards or away from you does not steer.</p>
+    <p>iPhone asks for <b>motion access</b> the first time. Bluefy may not provide motion sensors; then you get a notice and only the pedals work.</p>`],
+  tiltReset: () => ['Straight ahead', `<p>Hold the phone the way you like to drive, with the wheel straight, then tap <b>Reset centre</b>. That angle becomes straight ahead and is saved.</p>
+    <p>If nothing happens, the browser gives no motion data (iPhone: allow motion access, Bluefy: sensors may be missing).</p>`],
   sound: () => ['Sound', `<p>A synthesised engine that follows rpm and gas, in both modes.</p>
     <p>iPhone: the <b>silent switch</b> mutes it. If you hear nothing, check the switch and tap the screen once.</p>`],
   topSpeed: () => ['Top speed', `<p>The app does not measure the real speed. The gauge shows a <b>scale speed</b>: full throttle equals this value. Pick what feels right for your car.</p>`],

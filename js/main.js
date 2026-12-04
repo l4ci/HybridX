@@ -10,6 +10,7 @@ import { initHStick, renderStick } from './hstick.js';
 import { keys, initKeyboard, pollGamepad } from './input-devices.js';
 import { initHelp } from './help.js';
 import { initLapPanel, lapTile } from './lap-panel.js';
+import { initTilt, enableTilt, disableTilt, resetCentre } from './tilt.js';
 
 function notice(msg) { $('notice').textContent = msg; $('notice').classList.toggle('show', !!msg); }
 
@@ -106,6 +107,7 @@ initHStick();
 initKeyboard(stop);
 initHelp();
 initLapPanel();
+initTilt(notice);
 
 // Safety: stop when the tab loses focus.
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
@@ -126,6 +128,7 @@ function startApp() {
   if ($('splash').classList.contains('gone')) return;
   $('splash').classList.add('gone');
   if (cfg.sound) { engine.unlock(); state.engineStartAt = performance.now(); }   // rev on start
+  if (cfg.controls === 'tilt') enableTilt();                                      // iOS: motion permission needs this gesture
 }
 $('splash').addEventListener('pointerdown', startApp);
 addEventListener('keydown', (e) => { if (e.code === 'Enter') startApp(); });
@@ -139,8 +142,14 @@ $('config').addEventListener('pointerdown', (e) => { if (e.target === $('config'
 function applyCfg() {
   document.body.classList.toggle('real', cfg.mode === 'real');
   document.body.classList.toggle('wheelctl', cfg.controls === 'wheel');
+  document.body.classList.toggle('tiltctl', cfg.controls === 'tilt');
+  // Tilt: the gas pedal moves from the left pedal pair into the right zone. Same element, same logic.
+  const gasHome = cfg.controls === 'tilt' ? $('steerZone') : $('pedals');
+  if ($('gasPedal').parentElement !== gasHome) gasHome.append($('gasPedal'));
+  if (cfg.controls !== 'tilt') disableTilt();
   document.body.classList.toggle('auto', cfg.gearbox === 'auto');
   sim.auto = cfg.gearbox === 'auto';
+  sim.boost = cfg.realism === 'boost' ? 2 : 1;
   sim.stick = cfg.gearbox === 'manual' && cfg.shifter === 'stick';
   document.body.classList.toggle('hstick', sim.stick);
   document.body.classList.toggle('swipeshift', cfg.gearbox === 'manual' && cfg.shifter === 'swipe');
@@ -158,8 +167,15 @@ const bindSelect = (id, key, parse = String, onChange) => {
 for (const { label, value } of ASSIST_LEVELS) $('assist').add(new Option(`${label} (0x${value.toString(16)})`, value));
 bindSelect('mode', 'mode', String, () => stop());   // a mode change starts from standstill
 bindSelect('gearbox', 'gearbox', String, () => stop());
+bindSelect('realism', 'realism');
 bindSelect('shifter', 'shifter', String, () => stop());
-bindSelect('controlsSel', 'controls', String, () => stop());
+bindSelect('controlsSel', 'controls', String, () => { stop(); if (cfg.controls === 'tilt') enableTilt(); });
+bindSelect('tiltDeg', 'tiltDeg', Number);
+$('tiltReset').onclick = async () => {
+  if (!(await resetCentre())) return;
+  $('tiltReset').textContent = 'Centre set';
+  setTimeout(() => { $('tiltReset').textContent = 'Reset centre'; }, 1200);
+};
 bindSelect('unit', 'unit');
 bindSelect('topSpeed', 'topSpeed', Number);
 bindSelect('assist', 'assist', Number);
