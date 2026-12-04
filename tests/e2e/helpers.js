@@ -5,6 +5,7 @@ import { test as base, expect } from '@playwright/test';
 //   thr   = signed throttle   ((b[6] - 0xdf + 384) % 256) - 128
 //   st    = signed steering   b[7] as int8
 //   fl    = flags byte        b[14]
+//   b     = all 20 bytes
 // Also tracks AudioContext instances in window.__ac.
 //
 // window.__bt controls the fake car:
@@ -12,7 +13,7 @@ import { test as base, expect } from '@playwright/test';
 //   failNext = n    the next n gatt.connect() calls reject
 //   connects        gatt.connect() calls so far; requests = requestDevice() calls so far
 //   notify(tile, batt)  push a 20-byte telemetry notification (byte 10 battery, byte 12 tile; null = 0xff)
-const FAKE_BLUETOOTH = `
+export const FAKE_BLUETOOTH = `
 (() => {
   window.__w = [];
   window.__ac = [];
@@ -31,6 +32,7 @@ const FAKE_BLUETOOTH = `
         thr: ((b[6] - 0xdf + 384) % 256) - 128,
         st: b[7] > 127 ? b[7] - 256 : b[7],
         fl: b[14],
+        b: Array.from(b),
       });
     },
   });

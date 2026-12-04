@@ -43,15 +43,22 @@ export function crc8(bytes) {
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-// steer, throttle: -1..1. flags: byte-14 bit mask. assist: byte 10.
-export function buildCommand(steer, throttle, flags = TRACK_RAIL | LIGHT_HEAD, assist = 0x60) {
-  const steerDelta = clamp(Math.round(steer * 127), -127, 127);
-  const throttleDelta = clamp(Math.round(throttle * 127), MAX_REVERSE_DELTA, 127);
-  const s = steerDelta & 0xff;
-  const t = (0xdf + throttleDelta) & 0xff;
-  const body = [0xaf, 0, 0, 0, 0, 0, t, s, 0x80, s, assist & 0xff, 0x00, 0x01, 0x00, flags & 0xff, 0x04, 0, 0, 0];
+// Raw 20-byte frame from byte values. throttleDelta: byte 6 = 0xDF + delta. steer7 / steer9: signed
+// -127..127 for bytes 7 and 9 (the app sends the same value in both; diag.html tests whether they differ).
+// assist: byte 10. flags: byte 14. Reverse stays clamped at -64 here too: deeper wraps to full forward.
+export function buildRawCommand({ throttleDelta = 0, steer7 = 0, steer9 = steer7, assist = 0x60, flags = TRACK_RAIL | LIGHT_HEAD } = {}) {
+  const t = (0xdf + clamp(Math.round(throttleDelta), MAX_REVERSE_DELTA, 127)) & 0xff;
+  const s7 = clamp(Math.round(steer7), -127, 127) & 0xff;
+  const s9 = clamp(Math.round(steer9), -127, 127) & 0xff;
+  const body = [0xaf, 0, 0, 0, 0, 0, t, s7, 0x80, s9, assist & 0xff, 0x00, 0x01, 0x00, flags & 0xff, 0x04, 0, 0, 0];
   body.push(crc8(body));
   return new Uint8Array(body);
+}
+
+// steer, throttle: -1..1. flags: byte-14 bit mask. assist: byte 10.
+export function buildCommand(steer, throttle, flags = TRACK_RAIL | LIGHT_HEAD, assist = 0x60) {
+  const steerDelta = Math.round(steer * 127);
+  return buildRawCommand({ throttleDelta: Math.round(throttle * 127), steer7: steerDelta, steer9: steerDelta, assist, flags });
 }
 
 // Notification decode. Only the fields with community confidence are named.

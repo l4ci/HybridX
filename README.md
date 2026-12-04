@@ -52,6 +52,10 @@ The gauge shows speed in km/h or mph, the revs and the current gear. The engine 
 
 If the Bluetooth link drops, the app reconnects to the same car by itself. After a reconnect the gas stays locked until you lift your thumb, so the car can't take off on its own.
 
+### Diagnostics
+
+`diag.html` (Diagnostics in the settings) is a test page for a real car. It sends manual commands, runs guided tests for the open protocol questions (assist levels, heartbeat loss, steering bytes 7 and 9, start/finish tile, battery scale) and records telemetry. "Copy report" exports the results as JSON.
+
 ## Run it locally
 
 ```sh
@@ -88,6 +92,7 @@ Still unverified on a real car: what the assist levels do, the battery scale, an
 
 ```
 index.html        markup
+diag.html         diagnostics page for real-car tests (js/diag.js)
 css/app.css       styles
 js/               app modules (Bluetooth, input, gauge, shifters, laps, help)
 protocol.js       command frames, checksum, telemetry

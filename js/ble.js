@@ -4,6 +4,7 @@
 //   onConnect(device)   notifications are running, sending has started
 //   onDisconnect()      the link is gone (user or car); fires after cleanup
 //   onTelemetry(t)      a parsed telemetry packet (see parseTelemetry in protocol.js)
+//   onRaw(bytes)        every notification as a Uint8Array copy (before parsing)
 //   onError(message)    connect failed for a reason the user should see
 //   onLinkLost()        the car dropped the link on its own; reconnecting starts (the app zeroes the controls)
 //   onReconnect(device) a reconnect worked; onConnect fires first
@@ -37,14 +38,20 @@ export class Ble {
     this.rx = null;
     this.sent = 0; this.recv = 0;        // packet counters; the app resets them once a second
     this.tx = null;
-    this.onStatus = this.onConnect = this.onDisconnect = this.onTelemetry = this.onError = this.onLinkLost = this.onReconnect = () => {};
+    this.onStatus = this.onConnect = this.onDisconnect = this.onTelemetry = this.onRaw = this.onError = this.onLinkLost = this.onReconnect = () => {};
     this._timer = null; this._writing = false; this._pending = false; this._lastWrite = 0; this._gapTimer = null;
-    this._userDisconnect = false; this._attempt = 0; this._retryTimer = null;
+    this._userDisconnect = false; this._attempt = 0; this._retryTimer = null; this._paused = false;
     this._onGattDisconnected = () => this._gattDisconnected();
     this._onNotify = (ev) => this._notify(ev);
   }
 
   get active() { return this.rx !== null; }
+  get paused() { return this._paused; }
+
+  // Send nothing at all until resume(): no heartbeat, no input-driven pumps. A write already in
+  // flight may finish. Used by diag.html to test what the car does when commands stop.
+  pause() { this._paused = true; this._pending = false; clearTimeout(this._gapTimer); this._gapTimer = null; }
+  resume() { this._paused = false; this.pump(); }
 
   async connect() {
     this._userDisconnect = false;
@@ -150,7 +157,7 @@ export class Ble {
   // Only one write is in flight; a change during a write marks "pending" (depth 1, newest value
   // wins) and goes out the moment the radio is free. Old thumb positions are never replayed.
   async pump() {
-    if (!this.rx) return;
+    if (!this.rx || this._paused) return;
     if (this._writing) { this._pending = true; return; }
     const wait = MIN_GAP_MS - (performance.now() - this._lastWrite);
     if (wait > 0) { this._pending = true; this._gapTimer ??= setTimeout(() => { this._gapTimer = null; this.pump(); }, wait); return; }
@@ -158,11 +165,14 @@ export class Ble {
     try { await this._write(this.getPacket()); this.sent++; }
     catch (e) { this.onStatus(`write error: ${e.message}`); }
     finally { this._writing = false; }
-    if (this._pending) this.pump();
+    if (this._pending && !this._paused) this.pump();
   }
 
   _notify(ev) {
     this.recv++;
-    this.onTelemetry(parseTelemetry(new Uint8Array(ev.target.value.buffer)));
+    const v = ev.target.value;
+    const bytes = new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
+    this.onRaw(bytes);
+    this.onTelemetry(parseTelemetry(bytes));
   }
 }

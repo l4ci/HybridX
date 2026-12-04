@@ -39,6 +39,8 @@ const HELP = {
     <p>The tile codes for start/finish (0x01 and 0x0a) are <b>not verified</b> on a real track. If no lap counts, check the tile name under Telemetry.</p>`],
   reconnect: () => ['Reconnect', `<p>If the car drops the link, the app tries again by itself: after 0.5 s, 1 s, 2 s, then every 4 s. The status line shows <b>reconnecting</b>. Press <b>Cancel</b> to stop.</p>
     <p>The controls go to zero when the link drops. After a reconnect the gas stays off until you <b>lift your thumb and press again</b>.</p>`],
+  diag: () => ['Diagnostics', `<p>A test page for the <b>real car</b>. It sends manual commands and runs short guided tests: assist levels, what happens when commands stop, steering bytes 7 and 9, the start/finish tile and the battery scale.</p>
+    <p>It records the car's raw telemetry, tile changes, a battery log and your notes. They stay in this browser. <b>Copy report</b> puts them all in one JSON text to paste back. Nothing is sent anywhere.</p>`],
 };
 
 function openHelp(topic) {

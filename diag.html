@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" class="diag">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HybridX diagnostics</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="diag">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bt" viewBox="0 0 24 24"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></symbol>
+</svg>
+
+<header class="bar dbar">
+  <a class="btnlink" href="index.html" id="back">&larr; App</a>
+  <button id="connect"><svg class="ic"><use href="#i-bt"/></svg><span>Connect</span></button>
+  <span id="status" class="muted">not connected</span>
+  <span class="spacer"></span>
+  <span class="tele" id="rate">not connected</span>
+  <button id="stop" class="stopbtn">STOP</button>
+</header>
+<div id="notice"></div>
+
+<main class="dgrid">
+
+<section class="card dcard wide" id="live">
+  <h2>Live telemetry</h2>
+  <div class="hexrow"><span class="muted">last notification</span> <code id="rawHex" class="hex">no data yet</code></div>
+  <div class="facts">
+    <span>battery raw <b id="battRaw">&ndash;</b></span>
+    <span>battery % <b id="battPct">&ndash;</b></span>
+    <span>counter <b id="counter">&ndash;</b></span>
+    <span>tile <b id="tileNow">&ndash;</b></span>
+  </div>
+  <div class="cols3">
+    <div><h3>Last notifications</h3><pre id="rawList" class="log"></pre></div>
+    <div><h3>Tile changes</h3><pre id="tileLog" class="log"></pre></div>
+    <div><h3>Battery (every 10 s)</h3><div id="battSum" class="muted"></div><pre id="battLog" class="log"></pre></div>
+  </div>
+</section>
+
+<section class="card dcard wide" id="manual">
+  <h2>Manual command</h2>
+  <div class="mgrid">
+    <label class="row">Throttle delta <input type="range" id="thr" min="-64" max="127" step="1" value="0"><output id="thrOut"></output></label>
+    <label class="row">Steer byte 7 <input type="range" id="s7" min="-127" max="127" step="1" value="0"><output id="s7Out"></output></label>
+    <label class="row">Steer byte 9 <input type="range" id="s9" min="-127" max="127" step="1" value="0"><output id="s9Out"></output></label>
+    <label class="row chk"><input type="checkbox" id="link" checked> link 7 and 9</label>
+    <div class="row">Assist
+      <select id="assist"></select>
+      <input id="assistHex" type="text" maxlength="4" size="4" placeholder="0x60" aria-label="Custom assist byte in hex" hidden>
+    </div>
+    <div class="row flags">
+      <label class="chk"><input type="checkbox" id="f-brake" data-flag="1"> brake light 0x01</label>
+      <label class="chk"><input type="checkbox" id="f-head" data-flag="2" checked> headlights 0x02</label>
+      <label class="chk"><input type="checkbox" id="f-blink" data-flag="4"> blink 0x04</label>
+      <label class="chk"><input type="checkbox" id="f-rail" data-flag="32" checked> rail 0x20</label>
+      <label class="chk"><input type="checkbox" id="f-free" data-flag="128"> free 0x80</label>
+    </div>
+  </div>
+  <div class="hexrow"><span class="muted">frame sent</span> <code id="preview" class="hex"></code></div>
+  <p class="muted small">Throttle goes back to 0 on STOP, on disconnect and when this page is hidden. Reverse is limited to -64 (deeper wraps to full forward).</p>
+</section>
+
+<section class="card dcard" id="t-assist">
+  <h2>1 Assist levels</h2>
+  <p class="small">Put the car on the track, rail mode. Set a gentle throttle, press a level, watch lane keeping, wobble, grip, speed. Note what you see per level.</p>
+  <label class="row">Throttle <input type="number" id="assistThr" value="15" min="0" max="127"></label>
+  <div id="assistRows"></div>
+  <div class="rec muted small" data-rec="assist"></div>
+</section>
+
+<section class="card dcard" id="t-hb">
+  <h2>2 Heartbeat loss</h2>
+  <p class="small">The car drives at the throttle below. Pause sending for N seconds, nothing is sent then. Does it stop, keep going or slow down? Tap "it stopped now" the moment it stops. After the pause the app sends throttle 0, so press Drive again for the next try.</p>
+  <div class="row">Throttle <input type="number" id="hbThr" value="20" min="0" max="127"> <button id="hbDrive">Drive</button></div>
+  <div class="btns">Pause sending for
+    <button data-pause="1">1 s</button><button data-pause="3">3 s</button><button data-pause="10">10 s</button>
+  </div>
+  <div id="hbState" class="muted small">sending</div>
+  <div class="btns">
+    <button data-hb="car stopped">car stopped</button>
+    <button data-hb="kept driving">kept driving</button>
+    <button data-hb="slowed down">slowed down</button>
+    <button id="hbStoppedNow">it stopped now</button>
+  </div>
+  <textarea data-note="hb" rows="2" placeholder="notes"></textarea>
+  <div class="rec muted small" data-rec="hb"></div>
+</section>
+
+<section class="card dcard" id="t-b79">
+  <h2>3 Byte 7 vs byte 9</h2>
+  <p class="small">Both bytes normally carry the same steer value. Each preset sends different values. Does the car steer, change lane, or do nothing? Rail mode keeps it on the track, free mode does not.</p>
+  <label class="row">Throttle <input type="number" id="b79Thr" value="15" min="0" max="127"></label>
+  <div id="b79Rows"></div>
+  <div class="btns">
+    <button data-b79="steers">steers</button>
+    <button data-b79="changes lane">changes lane</button>
+    <button data-b79="nothing">nothing</button>
+    <button id="b79Reset">Reset steer</button>
+  </div>
+  <textarea data-note="b79" rows="2" placeholder="notes"></textarea>
+  <div class="rec muted small" data-rec="b79"></div>
+</section>
+
+<section class="card dcard" id="t-tile">
+  <h2>4 Start/finish tile</h2>
+  <p class="small">Drive slowly over the start/finish piece a few times. Every tile change shows in the log above. Press the mark button while the car sits on it.</p>
+  <div class="facts"><span>tile now <b id="tileNow2">&ndash;</b></span></div>
+  <div id="tilesSeen" class="chips"></div>
+  <div class="btns"><button id="tileMark">mark: car is on start/finish now</button></div>
+  <textarea data-note="tile" rows="2" placeholder="notes"></textarea>
+  <div class="rec muted small" data-rec="tile"></div>
+</section>
+
+<section class="card dcard" id="t-batt">
+  <h2>5 Battery</h2>
+  <p class="small">Battery byte 10 is logged every 10 s. Mark a fully charged car, and the raw value when a car stops from an empty battery.</p>
+  <div id="battSum2" class="muted"></div>
+  <div class="btns">
+    <button id="battFull">battery just charged (full)</button>
+    <button id="battEmpty">car stopped from empty battery</button>
+  </div>
+  <textarea data-note="battery" rows="2" placeholder="notes"></textarea>
+  <div class="rec muted small" data-rec="battery"></div>
+</section>
+
+<section class="card dcard wide" id="report">
+  <h2>Report</h2>
+  <div class="btns">
+    <button id="copy" class="on">Copy report</button>
+    <button id="clear">Clear all</button>
+    <span id="copyState" class="muted small"></span>
+  </div>
+  <textarea data-note="general" rows="2" placeholder="general notes (car, track, anything else)"></textarea>
+  <textarea id="reportText" rows="6" readonly hidden aria-label="Report JSON"></textarea>
+</section>
+
+</main>
+<script type="module" src="js/diag.js"></script>
+</body>
+</html>
