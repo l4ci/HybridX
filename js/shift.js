@@ -1,7 +1,6 @@
 // One shift, from any source (swipe, paddles, keys, gamepad). Manual realistic mode only.
-import { shift as simShift } from '../sim.js';
 import { cfg } from './settings.js';
-import { sim } from './state.js';
+import { drive } from './state.js';
 import { flashGear } from './gauge.js';
 import { renderStick } from './hstick.js';
 
@@ -17,7 +16,7 @@ function flashHint(dir, ok) {
 
 export function doShift(dir, btn) {
   if (cfg.mode !== 'real' || cfg.gearbox !== 'manual') return;
-  const ok = simShift(sim, dir);
+  const ok = drive.shift(dir);
   flashGear(ok);
   flashHint(dir, ok);
   renderStick();

@@ -1,8 +1,7 @@
 // Entry point: wires the modules together, runs the main loop, applies the settings.
-import { ASSIST_LEVELS, stepOf } from '../protocol.js';
-import { step as simStep, reset as simReset, rpmOf, GEAR_TOP } from '../sim.js';
+import { ASSIST_LEVELS } from '../protocol.js';
 import { cfg, saveCfg } from './settings.js';
-import { $, state, sim, engine, ble, outThrottle, pedal } from './state.js';
+import { $, state, drive, sim, engine, ble } from './state.js';
 import { bluetoothProblem } from './ble.js';
 import { buildGauge, startGauge } from './gauge.js';
 import { render, initTouch, stepWheelReturn, resetTouch } from './input-touch.js';
@@ -14,14 +13,10 @@ import { initTilt, enableTilt, disableTilt, resetCentre } from './tilt.js';
 
 function notice(msg) { $('notice').textContent = msg; $('notice').classList.toggle('show', !!msg); }
 
-// Hard stop (safety): also resets the simulation, so the car does not roll on.
-function stop() {
-  const lock = state.gasLock;
-  state.steer = 0; state.throttle = 0; state.gasLock = lock;   // zeroing is not a lift: the gas lock stays
-  keys.clear(); simReset(sim); state.simOut = 0;
-  resetTouch();
-  render(); renderStick();
-}
+// The thumbs are gone: put the controls on screen back to zero.
+function resetControls() { keys.clear(); resetTouch(); render(); renderStick(); }
+// Hard stop (safety): the core also resets the simulation, so the car does not roll on.
+function stop(why) { drive.halt(why); resetControls(); }
 
 // ---- Car link ----
 const problem = bluetoothProblem();
@@ -39,17 +34,17 @@ const connectLabel = (text) => { $('connect').querySelector('span').textContent 
 ble.onStatus = (text) => { $('status').textContent = text; $('status').classList.toggle('reconnecting', ble.status === 'reconnecting'); };
 ble.onError = notice;
 ble.onConnect = () => connectLabel('Disconnect');
-ble.onDisconnect = () => { connectLabel('Connect'); stop(); };
+ble.onDisconnect = () => { connectLabel('Connect'); stop('link'); };
 // The car dropped the link: zero the controls. A thumb that is still down must lift before the gas works again.
-ble.onLinkLost = () => { state.gasLock ||= state.throttle > 0; stop(); connectLabel('Cancel'); };
-ble.onReconnect = () => { if (state.throttle > 0) state.gasLock = true; };
+ble.onLinkLost = () => { drive.linkLost(); resetControls(); connectLabel('Cancel'); };
+ble.onReconnect = () => drive.linkBack();
 ble.onTelemetry = (t) => {
   $('batt').textContent = `${t.batteryPct}%`;
   if (t.tile !== null) $('tile').textContent = t.tileName;
   lapTile(t.tile);
 };
 $('connect').onclick = async () => {
-  if (ble.active || ble.status === 'reconnecting') { stop(); return ble.disconnect(); }
+  if (ble.active || ble.status === 'reconnecting') { stop('user'); return ble.disconnect(); }
   notice('');
   await ble.connect();
 };
@@ -57,46 +52,18 @@ setInterval(() => { $('rate').textContent = ble.active ? `${ble.sent}↑ ${ble.r
 
 // ---- Main loop: simulation, sound, gauge (runs without a car too) ----
 const LOOP_MS = 20;
-let lastLoop = performance.now(), lastSentStep = 0;
+let lastLoop = performance.now();
 function loop() {
   pollGamepad();
   const now = performance.now(), dt = Math.min(0.1, (now - lastLoop) / 1000);
   lastLoop = now;
-  if (cfg.mode === 'real') {
-    // Engine off: no gas, brakes still work, and no reverse from standstill.
-    const gas = pedal(), p = state.engineOn ? gas : Math.min(0, gas);
-    if (state.engineOn || sim.v > 0.005 || sim.reverse) state.simOut = simStep(sim, p, dt);
-    else { sim.v = 0; state.simOut = 0; }     // engine off and (almost) stopped: exactly 0, no creeping
-    // Send only when the command byte changes; the heartbeat covers the rest.
-    const stepNow = stepOf(state.simOut);
-    if (stepNow !== lastSentStep) { lastSentStep = stepNow; ble.pump(); }
-  }
+  const f = drive.tick(dt);
   stepWheelReturn(dt);
-  $('gasHint').classList.toggle('show', state.gasLock && state.throttle > 0);
-
-  let rpm, load, limiter = false;
-  if (cfg.mode === 'real') {
-    rpm = rpmOf(sim); limiter = sim.limiter;
-    load = sim.shiftLeft > 0 ? 0 : sim.reverse ? Math.max(0, -pedal()) : Math.max(0, pedal());
-  } else {
-    ({ rpm, load } = arcadeSound(dt));
-  }
+  $('gasHint').classList.toggle('show', f.gasLocked && f.pedal > 0);
   // Start-up: a short rev flare that settles to idle.
   const flare = Math.max(0, 1 - (now - state.engineStartAt) / 900);
-  engine.update({ rpm: Math.max(rpm, 0.12 + 0.4 * flare), load: Math.max(load, 0.5 * flare), limiter,
-                  active: state.engineOn && cfg.sound && !document.hidden });
-}
-
-// Arcade has no gearbox. For the sound only, a hidden automatic gearbox follows a smoothed speed
-// (the car smooths the speed too), with hysteresis so it does not hunt between two gears.
-let arcadeV = 0, arcadeGear = 0;
-function arcadeSound(dt) {
-  arcadeV += (Math.abs(outThrottle()) - arcadeV) * Math.min(1, dt * 3);
-  let r = arcadeV / GEAR_TOP[arcadeGear];
-  if (r > 0.92 && arcadeGear < GEAR_TOP.length - 1) arcadeGear++;
-  else if (r < 0.45 && arcadeGear > 0) arcadeGear--;
-  r = arcadeV / GEAR_TOP[arcadeGear];
-  return { rpm: r, load: state.engineOn ? Math.abs(pedal()) : 0 };
+  engine.update({ rpm: Math.max(f.rpm, 0.12 + 0.4 * flare), load: Math.max(f.load, 0.5 * flare), limiter: f.limiter,
+                  active: f.engineOn && cfg.sound && !document.hidden });
 }
 
 // iOS allows audio only after a user gesture: unlock on the first touch anywhere.
@@ -104,24 +71,24 @@ document.addEventListener('pointerdown', () => { if (cfg.sound) engine.unlock();
 
 initTouch();
 initHStick();
-initKeyboard(stop);
+initKeyboard(() => stop('user'));
 initHelp();
 initLapPanel();
 initTilt(notice);
 
 // Safety: stop when the tab loses focus.
-document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
-addEventListener('blur', stop);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stop('blur'); });
+addEventListener('blur', () => stop('blur'));
 
 // ---- Engine on/off ----
 $('engineBtn').onclick = () => {
-  state.engineOn = !state.engineOn;
-  if (state.engineOn) { state.engineStartAt = performance.now(); if (cfg.sound) engine.unlock(); }
-  $('engineBtn').classList.toggle('on', state.engineOn);
-  ble.pump();
+  const on = !drive.frame().engineOn;
+  drive.engine(on);
+  if (on) { state.engineStartAt = performance.now(); if (cfg.sound) engine.unlock(); }
+  $('engineBtn').classList.toggle('on', on);
 };
 
-$('openHelp').addEventListener('pointerdown', () => stop());   // the thumbs leave the controls
+$('openHelp').addEventListener('pointerdown', () => stop('menu'));   // the thumbs leave the controls
 
 // ---- Splash: tap to start. The tap is also the user gesture iOS needs for audio. ----
 function startApp() {
@@ -135,7 +102,7 @@ addEventListener('keydown', (e) => { if (e.code === 'Enter') startApp(); });
 
 // ---- Config menu ----
 // Opening the menu stops the car: the thumbs are off the controls while it is open.
-$('openConfig').onclick = () => { stop(); $('config').classList.add('open'); };
+$('openConfig').onclick = () => { stop('menu'); $('config').classList.add('open'); };
 $('closeConfig').onclick = () => $('config').classList.remove('open');
 $('config').addEventListener('pointerdown', (e) => { if (e.target === $('config')) $('config').classList.remove('open'); });
 
@@ -148,9 +115,7 @@ function applyCfg() {
   if ($('gasPedal').parentElement !== gasHome) gasHome.append($('gasPedal'));
   if (cfg.controls !== 'tilt') disableTilt();
   document.body.classList.toggle('auto', cfg.gearbox === 'auto');
-  sim.auto = cfg.gearbox === 'auto';
-  sim.boost = cfg.realism === 'boost' ? 2 : 1;
-  sim.stick = cfg.gearbox === 'manual' && cfg.shifter === 'stick';
+  drive.setCfg(cfg);
   document.body.classList.toggle('hstick', sim.stick);
   document.body.classList.toggle('swipeshift', cfg.gearbox === 'manual' && cfg.shifter === 'swipe');
   for (const k of ['lights', 'blink', 'track']) $(k).classList.toggle('on', cfg[k]);
@@ -158,18 +123,17 @@ function applyCfg() {
   buildGauge();
   renderStick();
   saveCfg();
-  ble.pump();
 }
 const bindSelect = (id, key, parse = String, onChange) => {
   $(id).value = String(cfg[key]);
   $(id).onchange = () => { cfg[key] = parse($(id).value); onChange?.(); applyCfg(); };
 };
 for (const { label, value } of ASSIST_LEVELS) $('assist').add(new Option(`${label} (0x${value.toString(16)})`, value));
-bindSelect('mode', 'mode', String, () => stop());   // a mode change starts from standstill
-bindSelect('gearbox', 'gearbox', String, () => stop());
+bindSelect('mode', 'mode', String, () => stop('menu'));   // a mode change starts from standstill
+bindSelect('gearbox', 'gearbox', String, () => stop('menu'));
 bindSelect('realism', 'realism');
-bindSelect('shifter', 'shifter', String, () => stop());
-bindSelect('controlsSel', 'controls', String, () => { stop(); if (cfg.controls === 'tilt') enableTilt(); });
+bindSelect('shifter', 'shifter', String, () => stop('menu'));
+bindSelect('controlsSel', 'controls', String, () => { stop('menu'); if (cfg.controls === 'tilt') enableTilt(); });
 bindSelect('tiltDeg', 'tiltDeg', Number);
 $('tiltReset').onclick = async () => {
   if (!(await resetCentre())) return;

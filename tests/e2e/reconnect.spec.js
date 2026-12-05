@@ -74,19 +74,5 @@ test.describe('auto-reconnect', () => {
     await T.end();
   });
 
-  test('gas lock: also holds for the keyboard', async ({ app: p }) => {
-    await connect(p);
-    await p.keyboard.down('ArrowUp');
-    await waitFrame(p, (f) => f.thr > 0);
-    await dropLink(p);
-    await expect(status(p)).toHaveText('HYBRID-FAKE');
-    const n = await writeCount(p);
-    await p.keyboard.down('ArrowUp');                                        // key repeat while still held
-    await p.waitForTimeout(400);
-    expect((await p.evaluate((k) => window.__w.slice(k), n)).every((f) => f.thr === 0)).toBe(true);
-    await p.keyboard.up('ArrowUp');
-    await p.keyboard.down('ArrowUp');
-    await waitFrame(p, (f) => f.thr > 0);
-    await p.keyboard.up('ArrowUp');
-  });
+  // The keyboard gas lock is covered in drive.test.mjs; the touch test above is the end-to-end smoke test.
 });

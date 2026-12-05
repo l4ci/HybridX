@@ -1,7 +1,7 @@
 // ---- Gauge: 270° sweep, 0 at bottom left. Shows scale speed: full throttle = cfg.topSpeed km/h ----
-import { rpmOf, NEUTRAL, REVERSE_GEAR } from '../sim.js';
+import { NEUTRAL, REVERSE_GEAR } from '../sim.js';
 import { cfg } from './settings.js';
-import { $, state, sim, outThrottle } from './state.js';
+import { $, drive } from './state.js';
 
 const G = { cx: 100, cy: 100, r: 86, from: 135, to: 405 };
 const polar = (deg, r) => [G.cx + r * Math.cos((deg * Math.PI) / 180), G.cy + r * Math.sin((deg * Math.PI) / 180)];
@@ -34,7 +34,8 @@ let shownSpeed = 0, shownRpm = 0, shownDigits = 0, rpmHot = false, lastFrame = p
 function renderGauge(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
   const k = (tau) => 1 - Math.exp(-dt / tau);
-  const frac = Math.min(1, Math.abs(outThrottle()));
+  const f = drive.frame();
+  const frac = Math.min(1, Math.abs(f.out));
   shownSpeed += (frac - shownSpeed) * k(NEEDLE_TAU);
   const [x, y] = polar(G.from + (G.to - G.from) * shownSpeed, G.r - 14);
   $('needle').setAttribute('x2', x.toFixed(1)); $('needle').setAttribute('y2', y.toFixed(1));
@@ -43,12 +44,12 @@ function renderGauge(now) {
   else if (Math.abs(target - shownDigits) >= DIGIT_STEP) shownDigits = target;
   $('speedText').textContent = shownDigits;
   if (cfg.mode === 'real') {
-    const rpm = state.engineOn ? Math.min(1, rpmOf(sim)) : 0;
+    const rpm = f.engineOn ? Math.min(1, f.rpm) : 0;
     shownRpm += (rpm - shownRpm) * k(RPM_TAU);
-    $('gearText').textContent = sim.gear === NEUTRAL ? 'N' : sim.reverse || sim.gear === REVERSE_GEAR ? 'R' : String(sim.gear);
-    $('rpmArc').setAttribute('d', state.engineOn ? arcPath(Math.max(0.06, shownRpm), 95) : '');
+    $('gearText').textContent = f.gear === NEUTRAL ? 'N' : f.gear === REVERSE_GEAR ? 'R' : String(f.gear);
+    $('rpmArc').setAttribute('d', f.engineOn ? arcPath(Math.max(0.06, shownRpm), 95) : '');
     // red above 90%, back to green below 85%: no blinking at the edge
-    rpmHot = sim.limiter || shownRpm > (rpmHot ? 0.85 : 0.9);
+    rpmHot = f.limiter || shownRpm > (rpmHot ? 0.85 : 0.9);
     $('rpmArc').classList.toggle('hot', rpmHot);
   }
 }

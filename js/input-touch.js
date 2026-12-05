@@ -1,12 +1,13 @@
 // Touch controls: thumb sliders, steering wheel, pedals, shift paddles. (Tilt steering lives in tilt.js and
 // reuses the pedals: the gas pedal moves into the right zone, see applyCfg in main.js.)
 import { cfg } from './settings.js';
-import { $, state, ble } from './state.js';
+import { $, drive } from './state.js';
 import { makeSwipe } from './swipe.js';
 import { doShift } from './shift.js';
 
-// In realistic mode the steering stays where you leave it (like a real wheel); arcade self-centres.
-const steeringHolds = () => cfg.mode === 'real';
+// One hand for every touch control. What a release means (steering holds or centres) is the drive core's call;
+// only the wheel's return animation below needs to know, to look right.
+const touch = drive.hand('touch');
 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 // Steering geometry, as fractions of the steering track width (each side of centre):
@@ -31,20 +32,20 @@ let wheelAngle = 0, wheelReturning = false, wheelHold = null;
 const angleFromSteer = (st) => (st === 0 ? 0 : Math.sign(st) * (WHEEL_DEAD_DEG + Math.abs(st) * (WHEEL_TURN_DEG - WHEEL_DEAD_DEG)));
 
 // ---- Rendering: knob travel is 40% of the track either side of centre ----
-// Also pushes the new state to the car at once (see Ble.pump).
+// Reads the values from the drive core; the core pushes new frames to the car itself.
 export function render() {
-  ble.pump();
+  const { steer, pedal: thumb } = drive.frame();
   // While a finger holds the steering, the knob stays under it; otherwise derive it from the value.
-  if (!steerFinger) steerPos = clamp1(offsetFromSteer(state.steer) / KNOB_TRAVEL);
-  $('throttleKnob').style.top = `${50 - state.throttle * 40}%`;
+  if (!steerFinger) steerPos = clamp1(offsetFromSteer(steer) / KNOB_TRAVEL);
+  $('throttleKnob').style.top = `${50 - thumb * 40}%`;
   $('steerKnob').style.left = `${50 + steerPos * KNOB_TRAVEL * 100}%`;
   // Wheel mode: the wheel is turned by the finger (or derived from keyboard / gamepad steering).
-  if (cfg.controls === 'wheel' && !steerFinger && !wheelReturning) wheelAngle = angleFromSteer(state.steer);
-  const rot = cfg.controls === 'wheel' ? wheelAngle : state.steer * WHEEL_LOCK_DEG;
+  if (cfg.controls === 'wheel' && !steerFinger && !wheelReturning) wheelAngle = angleFromSteer(steer);
+  const rot = cfg.controls === 'wheel' ? wheelAngle : steer * WHEEL_LOCK_DEG;
   $('wheelRot').setAttribute('transform', `rotate(${rot} 100 100)`);
-  $('wheelMark').classList.toggle('straight', state.steer === 0);
-  $('tiltDot').style.left = `${50 + state.steer * 46}%`;
-  $('tiltDot').classList.toggle('straight', state.steer === 0);
+  $('wheelMark').classList.toggle('straight', steer === 0);
+  $('tiltDot').style.left = `${50 + steer * 46}%`;
+  $('tiltDot').classList.toggle('straight', steer === 0);
 }
 
 // ---- Thumb zones: each owns one axis and one finger, springs back to 0 on release ----
@@ -57,10 +58,10 @@ function thumbZone(zoneId, trackId, axis) {
     const r = track.getBoundingClientRect();
     // Throttle: knob sits under the finger. Steering: full lock after STEER_REACH of the track, for quicker response.
     if (axis === 'throttle') {
-      state.throttle = clamp1(-(e.clientY - (r.top + r.height / 2)) / (r.height * 0.4));
+      touch.pedal(clamp1(-(e.clientY - (r.top + r.height / 2)) / (r.height * 0.4)));
     } else {
       const off = (e.clientX - (r.left + r.width / 2)) / r.width;
-      state.steer = steerFromOffset(off);
+      touch.wheel(steerFromOffset(off));
       steerPos = clamp1(off / KNOB_TRAVEL);
     }
     render();
@@ -69,7 +70,7 @@ function thumbZone(zoneId, trackId, axis) {
     if (e.pointerId !== pointer) return;
     pointer = null; zone.classList.remove('active');
     if (axis === 'steer') steerFinger = false;
-    if (!(axis === 'steer' && steeringHolds())) state[axis] = 0;   // realistic: the steering stays put
+    if (axis === 'steer') touch.wheel(null); else touch.pedal(null);
     render();
   };
   zone.addEventListener('pointerdown', (e) => {
@@ -87,7 +88,7 @@ function thumbZone(zoneId, trackId, axis) {
 
 function setSteerFromWheel() {
   const a = Math.abs(wheelAngle);
-  state.steer = a <= WHEEL_DEAD_DEG ? 0 : Math.sign(wheelAngle) * Math.min(1, (a - WHEEL_DEAD_DEG) / (WHEEL_TURN_DEG - WHEEL_DEAD_DEG));
+  touch.wheel(a <= WHEEL_DEAD_DEG ? 0 : Math.sign(wheelAngle) * Math.min(1, (a - WHEEL_DEAD_DEG) / (WHEEL_TURN_DEG - WHEEL_DEAD_DEG)));
   render();
 }
 function wheelPolar(e) {
@@ -114,7 +115,10 @@ function wheelZone() {
   });
   const release = (e) => {
     if (!wheelHold || e.pointerId !== wheelHold.id) return;
-    wheelHold = null; steerFinger = false; wheelReturning = !steeringHolds();   // realistic: the wheel stays put
+    wheelHold = null; steerFinger = false;
+    // Arcade: the wheel turns back by itself and reports on the way. Realistic: the wheel stays put.
+    wheelReturning = cfg.mode !== 'real';
+    if (!wheelReturning) touch.wheel(null);
     zone.classList.remove('active');
   };
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(ev, release);
@@ -125,8 +129,8 @@ export function stepWheelReturn(dt) {
   if (!wheelReturning) return;
   const stepDeg = WHEEL_RETURN_DEG_PER_S * dt;
   wheelAngle = Math.abs(wheelAngle) <= stepDeg ? 0 : wheelAngle - Math.sign(wheelAngle) * stepDeg;
-  if (wheelAngle === 0) wheelReturning = false;
   setSteerFromWheel();
+  if (wheelAngle === 0) { wheelReturning = false; touch.wheel(null); }
 }
 
 // Pedals: touch near the top = light, slide down = more (20% .. 100%). Each pedal owns one finger.
@@ -134,7 +138,7 @@ const pedal = { gas: 0, brake: 0 };
 function setPedal(key, v) {
   pedal[key] = v;
   $(key + 'Pedal').querySelector('.fill').style.height = `${v === 0 ? 0 : ((v - 0.2) / 0.8) * 100 + 4}%`;
-  state.throttle = pedal.gas - pedal.brake;
+  touch.pedal(pedal.gas || pedal.brake ? pedal.gas - pedal.brake : null);   // null = both thumbs off
   render();
 }
 function pedals() {
@@ -158,7 +162,7 @@ function pedals() {
   }
 }
 
-// Part of the hard stop: wheel and pedals back to zero (state.steer / throttle are reset by the caller).
+// Part of the hard stop: wheel and pedals back to zero (steer / throttle are reset by the caller).
 export function resetTouch() {
   wheelAngle = 0; wheelReturning = false;
   for (const k of ['gas', 'brake']) { pedal[k] = 0; $(k + 'Pedal').querySelector('.fill').style.height = '0'; }

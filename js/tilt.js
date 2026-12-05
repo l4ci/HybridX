@@ -15,9 +15,11 @@
 // Rotating the vector by that angle gives its x/y in screen coordinates. The wheel angle is then
 // atan2(-sx, sy): positive = top edge tilted right = clockwise = steer right.
 import { cfg, saveCfg } from './settings.js';
-import { $, state } from './state.js';
+import { $, drive } from './state.js';
 import { render } from './input-touch.js';
-import { manualSteering } from './input-devices.js';
+
+// Lowest priority: a held key or the gamepad steers instead, and tilt takes over again when they let go.
+const tilt = drive.hand('tilt', { priority: -1 });
 
 const TAU_S = 0.06;          // low-pass time constant
 const DEAD_DEG = 2;          // dead zone around the centre angle
@@ -83,9 +85,11 @@ export function tiltSteer() {
 }
 
 function apply() {
-  if (cfg.controls !== 'tilt' || manualSteering() || document.querySelector('.overlay.open')) return;
+  if (cfg.controls !== 'tilt' || document.querySelector('.overlay.open')) return;
   const q = Math.round(tiltSteer() * 127) / 127;      // the car takes a byte anyway
-  if (state.steer !== q) { state.steer = q; render(); }
+  const before = drive.frame().steer;
+  tilt.wheel(q);
+  if (drive.frame().steer !== before) render();
 }
 
 function unavailable(msg) { shown = msg; onNotice(msg); }

@@ -1,24 +1,28 @@
 // ---- Keyboard: arrows / WASD, Space = stop, Q / E = shift. Gamepad: left stick steer, RT gas, LT brake, LB / RB shift ----
-import { $, state } from './state.js';
+import { $, drive } from './state.js';
 import { render } from './input-touch.js';
 import { doShift } from './shift.js';
+
+const kb = drive.hand('keys'), pad = drive.hand('pad');
+// Arrow keys and a gamepad stick are centred when let go, also in realistic mode: say 0, then let go.
+const centre = (hand) => { hand.wheel(0); hand.wheel(null); };
 
 export const keys = new Set();   // held directions; the hard stop clears it
 const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 function keyState(dir) {
-  if (dir === 'up' || dir === 'down') state.throttle = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0);
-  else state.steer = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
+  if (dir === 'up' || dir === 'down') {
+    if (keys.has('up') || keys.has('down')) kb.pedal((keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0)); else kb.pedal(null);
+  } else if (keys.has('left') || keys.has('right')) kb.wheel((keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0));
+  else centre(kb);
   render();
 }
 
 let padWasActive = false;
-// True while the keyboard or a gamepad is steering: tilt must not fight it.
-export const manualSteering = () => keys.has('left') || keys.has('right') || padWasActive;
 const padShift = { lb: false, rb: false };
 // Polled from the main loop.
 export function pollGamepad() {
   const gp = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
-  if (!gp) { padWasActive = false; return; }
+  if (!gp) { if (padWasActive) { centre(pad); pad.off(); render(); } padWasActive = false; return; }
   const dz = (v) => (Math.abs(v) < 0.08 ? 0 : v);
   const steer = dz(gp.axes[0] ?? 0);
   const throttle = (gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0);
@@ -29,7 +33,8 @@ export function pollGamepad() {
   const active = steer !== 0 || Math.abs(throttle) > 0.02;
   // Letting go is a lift, not a hard stop: in realistic mode the car rolls out. The stick springs
   // back to the centre by itself, so steer 0 is where the driver's hand is.
-  if (active || padWasActive) { state.steer = steer; state.throttle = throttle; render(); }
+  if (active) { pad.wheel(steer); pad.pedal(throttle); render(); }
+  else if (padWasActive) { centre(pad); pad.off(); render(); }
   padWasActive = active;
 }
 
