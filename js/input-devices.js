@@ -1,7 +1,7 @@
 // ---- Keyboard: arrows / WASD, Space = stop, Q / E = shift. Gamepad: left stick steer, RT gas, LT brake, LB / RB shift ----
 import { $, drive } from './state.js';
 import { render } from './input-touch.js';
-import { doShift } from './shift.js';
+import { gearbox } from './gearbox-dom.js';
 
 const kb = drive.hand('keys'), pad = drive.hand('pad');
 // Arrow keys and a gamepad stick are centred when let go, also in realistic mode: say 0, then let go.
@@ -27,8 +27,8 @@ export function pollGamepad() {
   const steer = dz(gp.axes[0] ?? 0);
   const throttle = (gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0);
   const lb = !!gp.buttons[4]?.pressed, rb = !!gp.buttons[5]?.pressed;
-  if (rb && !padShift.rb) doShift(+1, $('shiftUp'));
-  if (lb && !padShift.lb) doShift(-1, $('shiftDown'));
+  if (rb && !padShift.rb) gearbox.shift(+1, $('shiftUp'));
+  if (lb && !padShift.lb) gearbox.shift(-1, $('shiftDown'));
   padShift.lb = lb; padShift.rb = rb;
   const active = steer !== 0 || Math.abs(throttle) > 0.02;
   // Letting go is a lift, not a hard stop: in realistic mode the car rolls out. The stick springs
@@ -42,8 +42,8 @@ export function initKeyboard(stop) {
   addEventListener('keydown', (e) => {
     if ($('config').classList.contains('open')) return;
     if (e.code === 'Space') { e.preventDefault(); stop(); return; }
-    if (e.code === 'KeyE' && !e.repeat) return doShift(+1, $('shiftUp'));
-    if (e.code === 'KeyQ' && !e.repeat) return doShift(-1, $('shiftDown'));
+    if (e.code === 'KeyE' && !e.repeat) return gearbox.shift(+1, $('shiftUp'));
+    if (e.code === 'KeyQ' && !e.repeat) return gearbox.shift(-1, $('shiftDown'));
     const d = KEYMAP[e.code];
     if (d) { e.preventDefault(); keys.add(d); keyState(d); }
   });

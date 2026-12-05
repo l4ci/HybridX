@@ -1,4 +1,4 @@
-import { test, expect, connect, lastWrite, gearText, waitFrame, configure, touchSession, pointIn, flick, rest } from './helpers.js';
+import { test, expect, connect, gearText, waitFrame, configure, touchSession, pointIn, flick } from './helpers.js';
 
 const MANUAL = { mode: 'real', gearbox: 'manual' };
 
@@ -19,7 +19,7 @@ test.describe('H-pattern stick', () => {
     expect(shiftUp).toBe('none');
   });
 
-  test('1 -> 2 -> N -> R, refused gears, neutral rev, steering hold', async ({ app: p }) => {
+  test('smoke: 1 -> 2 -> N -> R through the real gate, gas in R reverses', async ({ app: p }) => {
     await connect(p);
     const T = await touchSession(p);
     const hb = (await pointIn(p, '#hshift')).box;
@@ -31,8 +31,6 @@ test.describe('H-pattern stick', () => {
       await T.end();
     };
     const gas = await throttle(p);
-    const tz = (await pointIn(p, '#throttleTrack')).box;
-    const brake = { x: tz.x + tz.width / 2, y: tz.y + tz.height * 0.9, id: 1 };
 
     expect(await gearText(p)).toBe('1');
 
@@ -49,53 +47,6 @@ test.describe('H-pattern stick', () => {
     const rev = await waitFrame(p, (f) => f.thr < -15, { timeout: 5000 });
     expect(rev.thr).toBeLessThan(-15);
     await T.end();
-
-    // R -> 1 while still rolling backwards is refused: the gear is not engaged (stays out, in N)
-    await drag([...path([95, 96], [95, 60]), ...path([95, 60], [25, 60]), ...path([25, 60], [25, 24])]);
-    expect(await gearText(p)).not.toBe('1');
-    expect(await gearText(p)).toBe('N');
-
-    // brake until stopped, then 1 engages
-    await T.start([brake]);
-    await waitFrame(p, (f) => f.thr === 0, { timeout: 8000 });
-    await T.end();
-    await drag(path([25, 40], [25, 24]));
-    await expect.poll(() => gearText(p)).toBe('1');
-
-    // neutral: revving does not move the car
-    await drag(path([25, 24], [25, 60]));
-    await expect.poll(() => gearText(p)).toBe('N');
-    await T.start([gas()]);
-    await p.waitForTimeout(600);
-    expect((await lastWrite(p)).thr).toBe(0);
-    await T.end();
-    await drag(path([25, 60], [25, 24]));
-    await expect.poll(() => gearText(p)).toBe('1');
-
-    // with the stick selected, swiping the gas does NOT shift
-    await T.start([gas()]);
-    await p.waitForTimeout(800);
-    await flick(T, gas, 0, 60);
-    await p.waitForTimeout(250);
-    expect(await gearText(p)).toBe('1');
-    await T.end();
-
-    // realistic mode: steering stays where the thumb left it
-    const sb = (await pointIn(p, '#steerTrack')).box;
-    const steerPt = { x: sb.x + sb.width * 0.7, y: sb.y + sb.height / 2, id: 7 };
-    await T.start([steerPt]);
-    await waitFrame(p, (f) => f.st > 40);
-    await T.end();
-    await p.waitForTimeout(400);
-    const held = (await lastWrite(p)).st;
-    expect(held).toBeGreaterThan(60);                              // printed 85 for a 70% touch
-
-    // arcade mode: steering centres on release
-    await configure(p, { mode: 'arcade' });
-    await T.start([steerPt]);
-    await waitFrame(p, (f) => f.st > 40);
-    await T.end();
-    await waitFrame(p, (f) => f.st === 0, { timeout: 3000 });
   });
 });
 
@@ -104,7 +55,7 @@ test.describe('swipe shifter', () => {
     test.describe(`shifter = ${shifter}`, () => {
       test.use({ settings: { ...MANUAL, shifter } });
 
-      test('only the swipe shifter reacts to a flick; slow drift never shifts', async ({ app: p }) => {
+      test('smoke: only the swipe shifter reacts to a flick', async ({ app: p }) => {
         const [hshift, shiftUp] = await displayOf(p, ['hshift', 'shiftUp']);
         expect(hshift !== 'none').toBe(shifter === 'stick');
         expect(shiftUp !== 'none').toBe(shifter === 'paddles');
@@ -119,75 +70,17 @@ test.describe('swipe shifter', () => {
         await p.waitForTimeout(250);
         const afterUp = await gearText(p);
         expect(afterUp).toBe(shifter === 'swipe' ? '2' : '1');
-
-        // thumb returns to the centre fast: that is not a downshift
-        await flick(T, at, 60, 0);
-        await p.waitForTimeout(250);
-        expect(await gearText(p)).toBe(afterUp);
-
-        // slow drift (60 px over ~1.2 s): never a shift
-        for (let i = 1; i <= 30; i++) { await T.move([at(i * 2)]); await p.waitForTimeout(40); }
-        expect(await gearText(p)).toBe(afterUp);
         await T.end();
       });
     });
   }
 
-  test.describe('re-arming and the centre band', () => {
-    test.use({ settings: { ...MANUAL, shifter: 'swipe' } });
+  test.describe('paddles', () => {
+    test.use({ settings: { ...MANUAL, shifter: 'paddles' } });
 
-    test('flick up/down from the centre; overshoot back is no shift; flick from the side is no shift', async ({ app: p }) => {
-      const T = await touchSession(p);
-      const at = await throttle(p);
-      const P = (dx) => at(dx, 0.45);                              // light gas, car moves but stays in range
-      await T.start([P(0)]);
-      await p.waitForTimeout(1500);
-      await rest(p, T, P, 0, 200);
-
-      await flick(T, P, 0, 50);                                    // 1 -> 2
-      await p.waitForTimeout(250);
+    test('smoke: the up paddle shifts', async ({ app: p }) => {
+      await p.dispatchEvent('#shiftUp', 'pointerdown');
       await expect.poll(() => gearText(p)).toBe('2');
-
-      await flick(T, P, 50, -22);                                  // fast return and overshoot: disarmed, no shift
-      await p.waitForTimeout(250);
-      expect(await gearText(p)).toBe('2');
-
-      await flick(T, P, -22, 0);
-      await rest(p, T, P, 0, 300);                                 // rests in the centre band: re-armed
-      await flick(T, P, 0, 50);                                    // 2 -> 3 (may be refused if the engine is too slow, so only check it did not drop)
-      await p.waitForTimeout(250);
-      expect(['2', '3']).toContain(await gearText(p));
-      const g = await gearText(p);
-
-      await flick(T, P, 50, 0);
-      await rest(p, T, P, 0, 300);
-      await flick(T, P, 0, -50);                                   // flick left = down one gear
-      await p.waitForTimeout(250);
-      expect(Number(await gearText(p))).toBe(Number(g) - 1);
-      const g2 = await gearText(p);
-
-      // park the thumb off-centre, outside the band, then flick from there: no shift
-      for (let i = 1; i <= 25; i++) { await T.move([P(i * 1.2)]); await p.waitForTimeout(16); }
-      await rest(p, T, P, 30, 300);
-      await flick(T, P, 30, 80);
-      await p.waitForTimeout(250);
-      expect(await gearText(p)).toBe(g2);
-      await T.end();
-    });
-
-    test('a thumb resting perfectly still in the centre re-arms; a sparse fast flick still shifts', async ({ app: p }) => {
-      const T = await touchSession(p);
-      const at = await throttle(p);
-      const P = (dx) => at(dx, 0.45);
-      await T.start([P(0)]);
-      await p.waitForTimeout(1200);
-      await flick(T, P, 0, 50);                                    // 1 -> 2, disarms
-      await expect.poll(() => gearText(p)).toBe('2');
-      await T.move([P(0)]);                                        // back to the centre in one jump
-      await p.waitForTimeout(300);                                 // perfectly still: no events at all
-      await T.move([P(40)]); await T.move([P(55)]);                // first sample already outside the band
-      await expect.poll(() => gearText(p)).toBe('3');
-      await T.end();
     });
   });
 

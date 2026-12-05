@@ -1,11 +1,17 @@
 // Run: node drive.test.mjs
 import assert from 'node:assert/strict';
 import { createDrive } from './js/drive.js';
+import { createGearbox } from './js/gearbox.js';
 import { LIGHT_BRAKE, stepOf } from './protocol.js';
 
 const REAL = { mode: 'real', gearbox: 'auto', lights: true, blink: false, track: true };
 const ARCADE = { ...REAL, mode: 'arcade' };
-const mk = (cfg, extra = {}) => createDrive({ cfg: { ...cfg, ...extra }, now: () => 0 });
+// The gearbox sets sim.auto / sim.stick from the cfg; the drive core only runs the physics.
+const mk = (cfg, extra = {}) => {
+  const c = { ...cfg, ...extra }, d = createDrive({ cfg: c, now: () => 0 });
+  d.gearbox = createGearbox({ sim: d.sim, cfg: c, feedback: { shifted() {} } });
+  return d;
+};
 const steerByte = (f) => (f.bytes[7] > 127 ? f.bytes[7] - 256 : f.bytes[7]);
 const stepByte = (f) => ((f.bytes[6] - 0xdf + 384) % 256) - 128;
 const brakeLight = (f) => (f.bytes[14] & LIGHT_BRAKE) !== 0;
@@ -113,6 +119,6 @@ for (const cfg of [REAL, ARCADE]) {
 { const d = mk(ARCADE), h = d.hand('touch'); h.pedal(1); let f; for (let i = 0; i < 100; i++) f = d.tick(0.02);
   assert.ok(f.rpm > 0 && f.load === 1); assert.equal(f.limiter, false);
   const r = mk(REAL, { gearbox: 'manual' }), g = r.hand('touch'); g.pedal(1); f = r.tick(0.02); assert.equal(f.gear, 1); assert.equal(f.load, 1);
-  assert.ok(r.shift(+1)); assert.equal(r.tick(0.02).load, 0, 'clutch open during the shift'); assert.equal(r.frame().gear, 2); }
+  assert.ok(r.gearbox.shift(+1)); assert.equal(r.tick(0.02).load, 0, 'clutch open during the shift'); assert.equal(r.frame().gear, 2); }
 
 console.log('drive tests passed');

@@ -2,8 +2,7 @@
 // reuses the pedals: the gas pedal moves into the right zone, see applyCfg in main.js.)
 import { cfg } from './settings.js';
 import { $, drive } from './state.js';
-import { makeSwipe } from './swipe.js';
-import { doShift } from './shift.js';
+import { gearbox } from './gearbox-dom.js';
 
 // One hand for every touch control. What a release means (steering holds or centres) is the drive core's call;
 // only the wheel's return animation below needs to know, to look right.
@@ -52,9 +51,7 @@ export function render() {
 function thumbZone(zoneId, trackId, axis) {
   const zone = $(zoneId), track = $(trackId);
   let pointer = null;
-  const swipe = makeSwipe(track, doShift);
   const update = (e) => {
-    if (axis === 'throttle') swipe.feed(e);
     const r = track.getBoundingClientRect();
     // Throttle: knob sits under the finger. Steering: full lock after STEER_REACH of the track, for quicker response.
     if (axis === 'throttle') {
@@ -73,11 +70,12 @@ function thumbZone(zoneId, trackId, axis) {
     if (axis === 'steer') touch.wheel(null); else touch.pedal(null);
     render();
   };
+  // The gas thumb also shifts by flicking. Registered first: the flick is read before the gas moves.
+  if (axis === 'throttle') gearbox.bindSwipe(zone, { centre: track, accept: () => cfg.controls === 'sliders' });
   zone.addEventListener('pointerdown', (e) => {
     if (pointer !== null || cfg.controls !== 'sliders') return;
     pointer = e.pointerId; zone.setPointerCapture(e.pointerId); zone.classList.add('active');
     if (axis === 'steer') steerFinger = true;
-    swipe.reset(e);
     update(e);
   });
   zone.addEventListener('pointermove', (e) => { if (e.pointerId === pointer) update(e); });
@@ -145,16 +143,15 @@ function pedals() {
   for (const key of ['gas', 'brake']) {
     const el = $(key + 'Pedal');
     let pid = null;
-    const swipe = makeSwipe(el, doShift);
+    gearbox.bindSwipe(el);
     const upd = (e) => {
-      swipe.feed(e);
       const r = el.getBoundingClientRect();
       setPedal(key, 0.2 + 0.8 * Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)));
     };
     el.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       if (pid !== null) return;
-      pid = e.pointerId; el.setPointerCapture(pid); el.classList.add('active'); swipe.reset(e); upd(e);
+      pid = e.pointerId; el.setPointerCapture(pid); el.classList.add('active'); upd(e);
     });
     el.addEventListener('pointermove', (e) => { if (e.pointerId === pid) upd(e); });
     const release = (e) => { if (e.pointerId !== pid) return; pid = null; el.classList.remove('active'); setPedal(key, 0); };
@@ -178,6 +175,6 @@ export function initTouch() {
   pedals();
   // Paddles: pointerdown (not click), and stop the event so the thumb zone does not take the finger.
   for (const [id, dir] of [['shiftUp', +1], ['shiftDown', -1]]) {
-    $(id).addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); doShift(dir, $(id)); });
+    $(id).addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); gearbox.shift(dir, $(id)); });
   }
 }

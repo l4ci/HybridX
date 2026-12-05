@@ -5,7 +5,7 @@ import { $, state, drive, sim, engine, ble } from './state.js';
 import { bluetoothProblem } from './ble.js';
 import { buildGauge, startGauge } from './gauge.js';
 import { render, initTouch, stepWheelReturn, resetTouch } from './input-touch.js';
-import { initHStick, renderStick } from './hstick.js';
+import { gearbox } from './gearbox-dom.js';
 import { keys, initKeyboard, pollGamepad } from './input-devices.js';
 import { initHelp } from './help.js';
 import { initLapPanel, lapTile } from './lap-panel.js';
@@ -14,7 +14,7 @@ import { initTilt, enableTilt, disableTilt, resetCentre } from './tilt.js';
 function notice(msg) { $('notice').textContent = msg; $('notice').classList.toggle('show', !!msg); }
 
 // The thumbs are gone: put the controls on screen back to zero.
-function resetControls() { keys.clear(); resetTouch(); render(); renderStick(); }
+function resetControls() { keys.clear(); resetTouch(); render(); gearbox.render(); }
 // Hard stop (safety): the core also resets the simulation, so the car does not roll on.
 function stop(why) { drive.halt(why); resetControls(); }
 
@@ -70,7 +70,7 @@ function loop() {
 document.addEventListener('pointerdown', () => { if (cfg.sound) engine.unlock(); }, { capture: true });
 
 initTouch();
-initHStick();
+gearbox.bindGate($('hshift'));
 initKeyboard(() => stop('user'));
 initHelp();
 initLapPanel();
@@ -116,12 +116,13 @@ function applyCfg() {
   if (cfg.controls !== 'tilt') disableTilt();
   document.body.classList.toggle('auto', cfg.gearbox === 'auto');
   drive.setCfg(cfg);
+  gearbox.setCfg(cfg);
   document.body.classList.toggle('hstick', sim.stick);
   document.body.classList.toggle('swipeshift', cfg.gearbox === 'manual' && cfg.shifter === 'swipe');
   for (const k of ['lights', 'blink', 'track']) $(k).classList.toggle('on', cfg[k]);
   $('sound').classList.toggle('on', cfg.sound); $('sound').textContent = cfg.sound ? 'On' : 'Off';
   buildGauge();
-  renderStick();
+  gearbox.render();
   saveCfg();
 }
 const bindSelect = (id, key, parse = String, onChange) => {

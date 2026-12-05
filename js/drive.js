@@ -2,7 +2,7 @@
 // the clock is injected. It owns the controls, the simulation and everything that decides what the car gets:
 // arbitration between inputs, what "let go" means, the gas lock, engine off, creep guard, brake light.
 import { drive as encode, stepOf } from '../protocol.js';
-import { createSim, step as simStep, reset as simReset, shift as simShift, rpmOf, GEAR_TOP, NEUTRAL, REVERSE_GEAR } from '../sim.js';
+import { createSim, step as simStep, reset as simReset, rpmOf, GEAR_TOP, NEUTRAL, REVERSE_GEAR } from '../sim.js';
 
 export function createDrive({ cfg, sim = createSim(), now = () => performance.now() }) {
   const hands = new Map();          // name -> { priority, p, w, at, hand }
@@ -122,12 +122,9 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
     linkLost() { gasLock ||= thumbPedal() > 0; api.halt('link'); },
     linkBack() { if (thumbPedal() > 0) gasLock = true; },
     engine(on) { engineOn = on; refresh(); },
-    shift: (dir) => simShift(sim, dir),                // the gearbox module (RFC) takes over later
     setCfg(c = cfg) {
       cfg = c;
-      sim.auto = cfg.gearbox === 'auto';
       sim.boost = cfg.realism === 'boost' ? 2 : 1;
-      sim.stick = cfg.gearbox === 'manual' && cfg.shifter === 'stick';
       resolve(); refresh();
     },
   };

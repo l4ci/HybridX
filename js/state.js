@@ -9,7 +9,7 @@ export const $ = (id) => document.getElementById(id);
 
 // The drive core owns the controls and the simulation. Inputs report through its hands (see drive.js).
 export const drive = createDrive({ cfg });
-export const sim = drive.sim;   // read by the gearbox UI until the gearbox gets its own module
+export const sim = drive.sim;
 export const engine = new EngineSound();
 export const state = { engineStartAt: -1e9 };   // for the rev flare when the engine starts
 
