@@ -59,7 +59,7 @@ setInterval(() => { $('rate').textContent = ble.active ? `${ble.sent}↑ ${ble.r
 const LOOP_MS = 20;
 let lastLoop = performance.now(), lastSentStep = 0;
 function loop() {
-  pollGamepad(stop);
+  pollGamepad();
   const now = performance.now(), dt = Math.min(0.1, (now - lastLoop) / 1000);
   lastLoop = now;
   if (cfg.mode === 'real') {

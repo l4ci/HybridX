@@ -110,3 +110,33 @@ test.describe('wheel + pedals controls', () => {
     expect(audio).toContain('running');
   });
 });
+
+// A fake gamepad the main loop polls: RT = buttons[7], LT = buttons[6], stick = axes[0].
+const pad = (p, { rt = 0, lt = 0, x = 0 } = {}) => p.evaluate(({ rt, lt, x }) => {
+  const b = (v) => ({ value: v, pressed: v > 0.5 });
+  window.__pad = { axes: [x, 0], buttons: Array.from({ length: 8 }, (_, i) => b(i === 7 ? rt : i === 6 ? lt : 0)) };
+  navigator.getGamepads = () => [window.__pad];
+}, { rt, lt, x });
+
+test.describe('gamepad release', () => {
+  test.describe('realistic mode', () => {
+    test.use({ settings: { mode: 'real', gearbox: 'auto' } });
+    test('letting go of the triggers rolls the car out instead of stopping it dead', async ({ app: p }) => {
+      await connect(p);
+      await pad(p, { rt: 1 });
+      await waitFrame(p, (f) => f.thr > 20, { timeout: 5000 });
+      await pad(p);                                              // everything released
+      await p.waitForTimeout(300);
+      expect((await lastWrite(p)).thr).toBeGreaterThan(10);       // still rolling
+    });
+  });
+  test.describe('arcade mode', () => {
+    test('releasing the triggers and stick zeroes gas and steering', async ({ app: p }) => {
+      await connect(p);
+      await pad(p, { rt: 0.8, x: 0.7 });
+      await waitFrame(p, (f) => f.thr > 20 && f.st > 20);
+      await pad(p);
+      await waitFrame(p, (f) => f.thr === 0 && f.st === 0, { timeout: 2000 });
+    });
+  });
+});
