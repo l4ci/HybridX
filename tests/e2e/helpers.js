@@ -104,7 +104,6 @@ export async function connect(page) {
 
 // Fake-car controls (see FAKE_BLUETOOTH)
 export const dropLink = (page) => page.evaluate(() => window.__bt.drop());
-export const failNextConnects = (page, n) => page.evaluate((k) => { window.__bt.failNext = k; }, n);
 export const btStats = (page) => page.evaluate(() => ({ connects: window.__bt.connects, requests: window.__bt.requests }));
 export const pushTile = (page, tile) => page.evaluate((t) => window.__bt.notify(t), tile);
 

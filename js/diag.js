@@ -1,8 +1,10 @@
 // Diagnostics page for a one-session real-car test. See the "Diagnostics" section in README.md.
-// Reuses Ble (same auto-reconnect). Results and logs are kept in localStorage ('hybridx.diag').
+// Reuses the car session (same auto-reconnect). Results and logs are kept in localStorage ('hybridx.diag').
 import { ASSIST_LEVELS, DEFAULT_ASSIST, LIGHT_HEAD, TRACK_RAIL, TRACK_FREE,
          raw, batteryPctOf, tileName as protocolTileName, hex } from '../protocol.js';
-import { Ble, bluetoothProblem } from './ble.js';
+import { createCarSession } from './car-session.js';
+import { webBluetoothTransport } from './web-bluetooth.js';
+import { bindCarUi } from './car-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'hybridx.diag';
@@ -34,12 +36,12 @@ const since = () => Date.now() - D.t0;
 // ---- Command state (the frame the heartbeat sends) ----
 const cmd = { thr: 0, s7: 0, s9: 0, assist: DEFAULT_ASSIST, flags: TRACK_RAIL | LIGHT_HEAD };
 const frame = () => raw.command({ throttleDelta: cmd.thr, steer7: cmd.s7, steer9: cmd.s9, assist: cmd.assist, flags: cmd.flags });
-function getPacket() {
+// The report lists the assist and flag values that went to the car: note them whenever a new frame goes out.
+function noteUsed() {
   const a = `0x${h2(cmd.assist)}`, f = `0x${h2(cmd.flags)}`;
   if (!D.used.assist[a] || !D.used.flags[f]) { D.used.assist[a] = true; D.used.flags[f] = true; dirty = true; }
-  return frame();
 }
-const ble = new Ble({ getPacket });
+const session = createCarSession({ transport: webBluetoothTransport(navigator.bluetooth), getPacket: frame });
 
 const FLAG_BOXES = [...document.querySelectorAll('[data-flag]')];
 const assistSel = $('assist');
@@ -92,7 +94,8 @@ function sync() {
   $('s9Out').textContent = `${sgn(cmd.s9)} = 0x${h2(byteOf(cmd.s9))}`;
   $('preview').textContent = hex(frame());
   for (const b of document.querySelectorAll('[data-assist]')) b.classList.toggle('on', parseInt(b.dataset.assist, 16) === cmd.assist);
-  ble.pump();
+  if (session.state === 'connected' && !session.paused) noteUsed();
+  session.pump();
 }
 function assistHexVisible() { $('assistHex').hidden = assistSel.value !== 'custom'; }
 
@@ -144,24 +147,24 @@ function endPause() {
   clearTimeout(pauseTimer); pauseTimer = null;
   // Resume with throttle 0: a car that stopped during the pause must not start again by surprise.
   setCmd({ thr: 0 });
-  if (ble.paused) ble.resume();
+  if (session.paused) session.resume();
   uiDirty = true;
 }
 $('hbDrive').onclick = () => { setCmd({ thr: clampThr($('hbThr').value) }); record('hb', 'drive', { throttle: cmd.thr }); };
 for (const b of document.querySelectorAll('[data-pause]')) b.onclick = () => {
   const n = +b.dataset.pause;
-  if (!ble.active) return showRec('hb', 'not connected');
+  if (session.state !== 'connected') return showRec('hb', 'not connected');
   if (cmd.thr <= 0) return showRec('hb', 'press Drive first: the car must be moving');
   endPause();
   pauseStart = performance.now(); pauseSeconds = n;
-  ble.pause();
+  session.pause();
   pauseTimer = setTimeout(endPause, n * 1000);
   record('hb', `pause sending ${n} s`, { seconds: n });
 };
-for (const b of document.querySelectorAll('[data-hb]')) b.onclick = () => record('hb', b.dataset.hb, { pauseSeconds, duringPause: ble.paused });
+for (const b of document.querySelectorAll('[data-hb]')) b.onclick = () => record('hb', b.dataset.hb, { pauseSeconds, duringPause: session.paused });
 $('hbStoppedNow').onclick = () => {
   if (pauseStart === null) return showRec('hb', 'pause sending first');
-  record('hb', 'stopped after', { ms: Math.round(performance.now() - pauseStart), pauseSeconds, duringPause: ble.paused });
+  record('hb', 'stopped after', { ms: Math.round(performance.now() - pauseStart), pauseSeconds, duringPause: session.paused });
 };
 
 // ---- Guided test 3: byte 7 vs byte 9 ----
@@ -204,7 +207,7 @@ let lastRaw = null, prevRaw = null;
 const tileName = (c) => (c === 0xff ? 'none' : protocolTileName(c));
 const tileLabel = (c) => `0x${h2(c)} ${tileName(c)}`;
 
-ble.onRaw = (b) => {
+session.on('raw', (b) => {
   if (b.length < 13) return;
   prevRaw = lastRaw; lastRaw = b;
   const t = since();
@@ -222,7 +225,7 @@ ble.onRaw = (b) => {
     D.tilesSeen[k] = { name: tileName(tileCode), count: (D.tilesSeen[k]?.count ?? 0) + 1 };
   }
   touch();
-};
+});
 
 function battSummary() {
   const v = D.battLog.map((e) => e.raw);
@@ -254,27 +257,21 @@ function render() {
 }
 setInterval(() => {
   render();
-  if (ble.paused && pauseStart !== null) $('hbState').textContent = `NOT sending: ${Math.max(0, pauseSeconds - (performance.now() - pauseStart) / 1000).toFixed(1)} s left`;
+  if (session.paused && pauseStart !== null) $('hbState').textContent = `NOT sending: ${Math.max(0, pauseSeconds - (performance.now() - pauseStart) / 1000).toFixed(1)} s left`;
   else $('hbState').textContent = pauseStart === null ? 'sending' : 'sending again';
 }, 100);
 setInterval(() => { if (dirty) save(); }, 1000);
 
 // ---- Link ----
-function notice(msg) { $('notice').textContent = msg; $('notice').classList.toggle('show', !!msg); }
-const problem = bluetoothProblem();
-if (problem) { notice(problem); $('status').textContent = 'Bluetooth not available'; $('connect').disabled = true; }
-const connectLabel = (t) => { $('connect').querySelector('span').textContent = t; };
-ble.onStatus = (t) => { $('status').textContent = t; $('status').classList.toggle('reconnecting', ble.status === 'reconnecting'); };
-ble.onError = notice;
-ble.onConnect = () => { connectLabel('Disconnect'); D.device = ble.device?.name ?? D.device; setCmd({ thr: 0 }); touch(); };
-ble.onDisconnect = () => { connectLabel('Connect'); zero(); };
-ble.onLinkLost = () => { connectLabel('Cancel'); zero(); };
-$('connect').onclick = async () => {
-  if (ble.active || ble.status === 'reconnecting') { zero(); return ble.disconnect(); }
-  notice('');
-  await ble.connect();
-};
-setInterval(() => { $('rate').textContent = ble.active ? `${ble.sent}↑ ${ble.recv}↓ /s` : 'not connected'; ble.sent = ble.recv = 0; }, 1000);
+bindCarUi({
+  session, els: { connect: $('connect'), status: $('status'), notice: $('notice'), rate: $('rate') }, rateUnit: '/s',
+  onLinkEvent: (e) => { if (e !== 'restored') zero(); },   // user, lost and closed: throttle back to 0
+});
+// Also on a reconnect: a fresh link starts at throttle 0.
+session.on('state', ({ state, name }) => {
+  if (state !== 'connected') return;
+  D.device = name ?? D.device; setCmd({ thr: 0 }); noteUsed(); touch();
+});
 
 // ---- Report ----
 function buildReport() {

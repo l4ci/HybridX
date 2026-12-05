@@ -1,8 +1,9 @@
-import { test, expect, connect, dropLink, failNextConnects, btStats, writeCount, waitFrame, touchSession, pointIn } from './helpers.js';
+import { test, expect, connect, dropLink, btStats, writeCount, waitFrame, touchSession, pointIn } from './helpers.js';
 
 const status = (p) => p.locator('#status');
 const button = (p) => p.locator('#connect span');
 
+// The backoff steps, cancelling and the pump timing are tested in session.test.mjs; these two run the real page.
 test.describe('auto-reconnect', () => {
   test('a dropped link reconnects to the same device without the chooser', async ({ app: p }) => {
     await connect(p);
@@ -20,30 +21,6 @@ test.describe('auto-reconnect', () => {
 
     const n = await writeCount(p);                                    // the heartbeat is back
     await expect.poll(() => writeCount(p)).toBeGreaterThan(n);
-  });
-
-  test('failed attempts back off and count up, then it works', async ({ app: p }) => {
-    await connect(p);
-    await failNextConnects(p, 2);
-    await dropLink(p);
-    await expect(status(p)).toContainText('attempt 3', { timeout: 4000 });   // 0.5 s + 1 s
-    await expect(status(p)).toHaveText('HYBRID-FAKE', { timeout: 5000 });    // + 2 s
-    expect((await btStats(p)).connects).toBe(4);                             // 1 first + 2 failed + 1 good
-  });
-
-  test('Disconnect while reconnecting stops the retries', async ({ app: p }) => {
-    await connect(p);
-    await failNextConnects(p, 1000);
-    await dropLink(p);
-    await expect(status(p)).toContainText('attempt 2', { timeout: 3000 });
-    await expect(button(p)).toHaveText('Cancel');
-    await p.click('#connect');
-    await expect(status(p)).toHaveText('disconnected');
-    await expect(button(p)).toHaveText('Connect');
-    const { connects } = await btStats(p);
-    await p.waitForTimeout(2500);                                            // a live loop would retry within 2 s
-    expect((await btStats(p)).connects).toBe(connects);
-    await expect(status(p)).toHaveText('disconnected');
   });
 
   test('gas lock: a thumb held through the drop gives 0 until lifted and pressed again', async ({ app: p }) => {

@@ -1,8 +1,8 @@
 // Entry point: wires the modules together, runs the main loop, applies the settings.
 import { ASSIST_LEVELS } from '../protocol.js';
 import { cfg, saveCfg } from './settings.js';
-import { $, state, drive, sim, engine, ble } from './state.js';
-import { bluetoothProblem } from './ble.js';
+import { $, state, drive, sim, engine, session } from './state.js';
+import { bindCarUi, setNotice } from './car-ui.js';
 import { buildGauge, startGauge } from './gauge.js';
 import { render, initTouch, stepWheelReturn, resetTouch } from './input-touch.js';
 import { gearbox } from './gearbox-dom.js';
@@ -11,7 +11,7 @@ import { initHelp } from './help.js';
 import { initLapPanel, lapTile } from './lap-panel.js';
 import { initTilt, enableTilt, disableTilt, resetCentre } from './tilt.js';
 
-function notice(msg) { $('notice').textContent = msg; $('notice').classList.toggle('show', !!msg); }
+const notice = (msg) => setNotice($('notice'), msg);
 
 // The thumbs are gone: put the controls on screen back to zero.
 function resetControls() { keys.clear(); resetTouch(); render(); gearbox.render(); }
@@ -19,36 +19,20 @@ function resetControls() { keys.clear(); resetTouch(); render(); gearbox.render(
 function stop(why) { drive.halt(why); resetControls(); }
 
 // ---- Car link ----
-const problem = bluetoothProblem();
-if (problem) {
-  notice(problem);
-  $('status').textContent = 'Bluetooth not available';
-  $('connect').disabled = true;
-} else {
-  navigator.bluetooth.getAvailability?.().then((ok) => {
-    if (!ok) notice('No Bluetooth adapter is available. Turn Bluetooth on in the device settings, then reload.');
-  });
-}
-
-const connectLabel = (text) => { $('connect').querySelector('span').textContent = text; };
-ble.onStatus = (text) => { $('status').textContent = text; $('status').classList.toggle('reconnecting', ble.status === 'reconnecting'); };
-ble.onError = notice;
-ble.onConnect = () => connectLabel('Disconnect');
-ble.onDisconnect = () => { connectLabel('Connect'); stop('link'); };
-// The car dropped the link: zero the controls. A thumb that is still down must lift before the gas works again.
-ble.onLinkLost = () => { drive.linkLost(); resetControls(); connectLabel('Cancel'); };
-ble.onReconnect = () => drive.linkBack();
-ble.onTelemetry = (t) => {
+// The shared UI (button, status line, notice, rate) is in car-ui.js; the safety decisions are here.
+bindCarUi({
+  session, els: { connect: $('connect'), status: $('status'), notice: $('notice'), rate: $('rate') },
+  onLinkEvent: (e) => {
+    if (e === 'lost') { drive.linkLost(); resetControls(); }   // a thumb that is still down must lift before the gas works again
+    else if (e === 'restored') drive.linkBack();
+    else stop(e === 'user' ? 'user' : 'link');
+  },
+});
+session.on('telemetry', (t) => {
   $('batt').textContent = `${t.batteryPct}%`;
   if (t.tile !== null) $('tile').textContent = t.tileName;
   lapTile(t.tile);
-};
-$('connect').onclick = async () => {
-  if (ble.active || ble.status === 'reconnecting') { stop('user'); return ble.disconnect(); }
-  notice('');
-  await ble.connect();
-};
-setInterval(() => { $('rate').textContent = ble.active ? `${ble.sent}↑ ${ble.recv}↓ packets/s` : 'not connected'; ble.sent = ble.recv = 0; }, 1000);
+});
 
 // ---- Main loop: simulation, sound, gauge (runs without a car too) ----
 const LOOP_MS = 20;
