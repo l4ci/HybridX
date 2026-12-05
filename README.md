@@ -68,7 +68,7 @@ Open <http://localhost:8000> in Chrome or Edge. Web Bluetooth only works over `h
 
 ```sh
 npm install
-npm test                        # protocol, drivetrain and lap-timer unit tests
+npm test                        # unit tests in Node: protocol, simulation, drive core, gearbox, Bluetooth session, laps
 npx playwright install chromium
 npm run test:e2e                # browser tests with a fake Bluetooth car
 ```
@@ -98,7 +98,7 @@ js/               app modules (Bluetooth, input, gauge, shifters, laps, help)
 protocol.js       command frames, checksum, telemetry
 sim.js            drivetrain simulation
 engine-sound.js   Web Audio engine sound
-tests/            Playwright end-to-end tests
+tests/            Playwright end-to-end tests and the in-memory fake car
 ```
 
 ## License
