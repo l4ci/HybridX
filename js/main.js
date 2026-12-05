@@ -1,5 +1,5 @@
 // Entry point: wires the modules together, runs the main loop, applies the settings.
-import { ASSIST_LEVELS, TILE_NAMES } from '../protocol.js';
+import { ASSIST_LEVELS, stepOf } from '../protocol.js';
 import { step as simStep, reset as simReset, rpmOf, GEAR_TOP } from '../sim.js';
 import { cfg, saveCfg } from './settings.js';
 import { $, state, sim, engine, ble, outThrottle, pedal } from './state.js';
@@ -45,7 +45,7 @@ ble.onLinkLost = () => { state.gasLock ||= state.throttle > 0; stop(); connectLa
 ble.onReconnect = () => { if (state.throttle > 0) state.gasLock = true; };
 ble.onTelemetry = (t) => {
   $('batt').textContent = `${t.batteryPct}%`;
-  if (t.tile !== null) $('tile').textContent = TILE_NAMES[t.tile] ?? `tile 0x${t.tile.toString(16)}`;
+  if (t.tile !== null) $('tile').textContent = t.tileName;
   lapTile(t.tile);
 };
 $('connect').onclick = async () => {
@@ -68,7 +68,7 @@ function loop() {
     if (state.engineOn || sim.v > 0.005 || sim.reverse) state.simOut = simStep(sim, p, dt);
     else { sim.v = 0; state.simOut = 0; }     // engine off and (almost) stopped: exactly 0, no creeping
     // Send only when the command byte changes; the heartbeat covers the rest.
-    const stepNow = Math.round(state.simOut * 127);
+    const stepNow = stepOf(state.simOut);
     if (stepNow !== lastSentStep) { lastSentStep = stepNow; ble.pump(); }
   }
   stepWheelReturn(dt);

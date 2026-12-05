@@ -1,10 +1,12 @@
 // Realistic drive mode: a small drivetrain simulation that runs in the page.
 // Input: the pedal (-1 brake .. +1 gas). Output: a speed command (-0.5 .. 1) for the car.
 // All speeds are normalised: 1 = the car's top forward speed. Pure, no browser APIs.
+import { REVERSE_CAP } from './protocol.js';
 
 // Top speed of each gear as a fraction of the car's top speed. rpm = speed / gear top speed.
 export const GEAR_TOP = [0.25, 0.42, 0.6, 0.8, 1.0];
-export const REVERSE_MAX = 0.5;     // the protocol allows only about half power backwards
+// The protocol allows only about half power backwards; REVERSE_CAP is the exact limit.
+export const REVERSE_MAX = Math.min(0.5, REVERSE_CAP);
 
 // Scale physics. The HYBRID cars are 1:50 models with a top speed of about 1.8 m/s, which is
 // 1.8 * 50 = 90 m/s (324 km/h) at scale. So speed 1 = 90 m/s at scale, and the forces below are a

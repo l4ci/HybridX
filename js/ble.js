@@ -3,7 +3,7 @@
 //   onStatus(text)      human-readable status line
 //   onConnect(device)   notifications are running, sending has started
 //   onDisconnect()      the link is gone (user or car); fires after cleanup
-//   onTelemetry(t)      a parsed telemetry packet (see parseTelemetry in protocol.js)
+//   onTelemetry(t)      a parsed telemetry packet (see describe in protocol.js)
 //   onRaw(bytes)        every notification as a Uint8Array copy (before parsing)
 //   onError(message)    connect failed for a reason the user should see
 //   onLinkLost()        the car dropped the link on its own; reconnecting starts (the app zeroes the controls)
@@ -11,7 +11,7 @@
 // `status` is 'idle' | 'connecting' | 'connected' | 'reconnecting'. `active` is true while a characteristic can be written.
 // Auto-reconnect: if the link drops and the user did not ask for it, gatt.connect() is retried on the SAME
 // device (no chooser) after 0.5 s, 1 s, 2 s, then every 4 s, until it works or disconnect() is called.
-import { NUS_SERVICE, NUS_RX, NUS_TX, DEVICE_NAME_PREFIX, SEND_INTERVAL_MS, parseTelemetry } from '../protocol.js';
+import { NUS_SERVICE, NUS_RX, NUS_TX, DEVICE_NAME_PREFIX, SEND_INTERVAL_MS, describe } from '../protocol.js';
 
 // Why Web Bluetooth is missing, in words the user can act on. null = supported.
 export function bluetoothProblem() {
@@ -173,6 +173,6 @@ export class Ble {
     const v = ev.target.value;
     const bytes = new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
     this.onRaw(bytes);
-    this.onTelemetry(parseTelemetry(bytes));
+    this.onTelemetry(describe(bytes));
   }
 }

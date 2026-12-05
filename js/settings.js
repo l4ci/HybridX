@@ -1,6 +1,7 @@
 // ---- Settings: one object, saved as JSON ----
+import { DEFAULT_ASSIST } from '../protocol.js';
 export const DEFAULTS = { realism: 'scale', shifter: 'swipe', controls: 'sliders', mode: 'arcade', gearbox: 'manual', sound: true, unit: 'kmh', topSpeed: 300,
-                          lights: true, blink: false, track: true, assist: 0x60,
+                          lights: true, blink: false, track: true, assist: DEFAULT_ASSIST,
                           tiltDeg: 25, tiltCentre: 0 };   // tilt steering: degrees for full lock, and the straight-ahead angle
 const KEY = 'hybridx.settings';
 

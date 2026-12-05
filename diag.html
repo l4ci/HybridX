@@ -42,7 +42,7 @@
 <section class="card dcard wide" id="manual">
   <h2>Manual command</h2>
   <div class="mgrid">
-    <label class="row">Throttle delta <input type="range" id="thr" min="-64" max="127" step="1" value="0"><output id="thrOut"></output></label>
+    <label class="row">Throttle delta <input type="range" id="thr" step="1" value="0"><output id="thrOut"></output></label>
     <label class="row">Steer byte 7 <input type="range" id="s7" min="-127" max="127" step="1" value="0"><output id="s7Out"></output></label>
     <label class="row">Steer byte 9 <input type="range" id="s9" min="-127" max="127" step="1" value="0"><output id="s9Out"></output></label>
     <label class="row chk"><input type="checkbox" id="link" checked> link 7 and 9</label>
@@ -59,7 +59,7 @@
     </div>
   </div>
   <div class="hexrow"><span class="muted">frame sent</span> <code id="preview" class="hex"></code></div>
-  <p class="muted small">Throttle goes back to 0 on STOP, on disconnect and when this page is hidden. Reverse is limited to -64 (deeper wraps to full forward).</p>
+  <p class="muted small">Throttle goes back to 0 on STOP, on disconnect and when this page is hidden. Reverse is limited to <span id="revLimit"></span> (deeper wraps to full forward).</p>
 </section>
 
 <section class="card dcard" id="t-assist">

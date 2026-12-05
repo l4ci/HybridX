@@ -1,7 +1,7 @@
 // Diagnostics page for a one-session real-car test. See the "Diagnostics" section in README.md.
 // Reuses Ble (same auto-reconnect). Results and logs are kept in localStorage ('hybridx.diag').
-import { ASSIST_LEVELS, TILE_NAMES, LIGHT_HEAD, TRACK_RAIL, TRACK_FREE,
-         buildRawCommand, parseTelemetry, hex } from '../protocol.js';
+import { ASSIST_LEVELS, DEFAULT_ASSIST, LIGHT_HEAD, TRACK_RAIL, TRACK_FREE,
+         raw, batteryPctOf, tileName as protocolTileName, hex } from '../protocol.js';
 import { Ble, bluetoothProblem } from './ble.js';
 
 const $ = (id) => document.getElementById(id);
@@ -9,8 +9,8 @@ const KEY = 'hybridx.diag';
 const BATT_EVERY_MS = 10_000;
 const RAW_KEEP = 30, TILE_KEEP = 500, BATT_KEEP = 2000, EVENT_KEEP = 500;
 const h2 = (n) => n.toString(16).padStart(2, '0');
-const sgn = (n) => (n > 0 ? `+${n}` : `${n}`);
 const byteOf = (v) => v & 0xff;
+const sgn = (n) => (n > 0 ? `+${n}` : `${n}`);
 
 // ---- Persistent session data ----
 const fresh = () => ({ t0: Date.now(), device: null, notes: {}, events: [], tileLog: [], tilesSeen: {}, battLog: [], raw: [],
@@ -32,8 +32,8 @@ const touch = () => { dirty = true; uiDirty = true; };
 const since = () => Date.now() - D.t0;
 
 // ---- Command state (the frame the heartbeat sends) ----
-const cmd = { thr: 0, s7: 0, s9: 0, assist: 0x60, flags: TRACK_RAIL | LIGHT_HEAD };
-const frame = () => buildRawCommand({ throttleDelta: cmd.thr, steer7: cmd.s7, steer9: cmd.s9, assist: cmd.assist, flags: cmd.flags });
+const cmd = { thr: 0, s7: 0, s9: 0, assist: DEFAULT_ASSIST, flags: TRACK_RAIL | LIGHT_HEAD };
+const frame = () => raw.command({ throttleDelta: cmd.thr, steer7: cmd.s7, steer9: cmd.s9, assist: cmd.assist, flags: cmd.flags });
 function getPacket() {
   const a = `0x${h2(cmd.assist)}`, f = `0x${h2(cmd.flags)}`;
   if (!D.used.assist[a] || !D.used.flags[f]) { D.used.assist[a] = true; D.used.flags[f] = true; dirty = true; }
@@ -45,7 +45,11 @@ const FLAG_BOXES = [...document.querySelectorAll('[data-flag]')];
 const assistSel = $('assist');
 for (const l of ASSIST_LEVELS) assistSel.add(new Option(`${l.label} 0x${h2(l.value)}`, `0x${h2(l.value)}`));
 assistSel.add(new Option('Custom hex', 'custom'));
-let customValid = 0x60;
+let customValid = DEFAULT_ASSIST;
+
+$('thr').min = raw.LIMITS.reverseDelta;
+$('thr').max = raw.LIMITS.maxDelta;
+$('revLimit').textContent = raw.LIMITS.reverseDelta;
 
 function readUI() {
   cmd.thr = +$('thr').value; cmd.s7 = +$('s7').value; cmd.s9 = +$('s9').value;
@@ -83,7 +87,7 @@ const trackMode = (mode) => {
 function sync() {
   readUI();
   assistHexVisible();
-  $('thrOut').textContent = `${sgn(cmd.thr)} = 0x${h2(byteOf(0xdf + cmd.thr))}`;
+  $('thrOut').textContent = `${sgn(cmd.thr)} = 0x${h2(frame()[6])}`;
   $('s7Out').textContent = `${sgn(cmd.s7)} = 0x${h2(byteOf(cmd.s7))}`;
   $('s9Out').textContent = `${sgn(cmd.s9)} = 0x${h2(byteOf(cmd.s9))}`;
   $('preview').textContent = hex(frame());
@@ -184,8 +188,8 @@ $('b79Reset').onclick = () => setCmd({ s7: 0, s9: 0, thr: 0 });
 
 // ---- Guided test 4 and 5 buttons ----
 $('tileMark').onclick = () => record('tile', 'start/finish mark', { tileCode: tileCode === null ? null : `0x${h2(tileCode)}`, tileName: tileCode === null ? null : tileName(tileCode) });
-$('battFull').onclick = () => (battRaw === null ? showRec('battery', 'no battery value yet') : record('battery', 'charged (full)', { raw: battRaw, pct: pctOf(battRaw) }));
-$('battEmpty').onclick = () => (battRaw === null ? showRec('battery', 'no battery value yet') : record('battery', 'stopped from empty', { raw: battRaw, pct: pctOf(battRaw) }));
+$('battFull').onclick = () => (battRaw === null ? showRec('battery', 'no battery value yet') : record('battery', 'charged (full)', { raw: battRaw, pct: batteryPctOf(battRaw) }));
+$('battEmpty').onclick = () => (battRaw === null ? showRec('battery', 'no battery value yet') : record('battery', 'stopped from empty', { raw: battRaw, pct: batteryPctOf(battRaw) }));
 
 // ---- Notes ----
 for (const el of document.querySelectorAll('[data-note]')) {
@@ -197,8 +201,7 @@ for (const el of document.querySelectorAll('[data-note]')) {
 let tileCode = null;          // raw byte 12 of the newest notification (0xff = no tile)
 let battRaw = null;
 let lastRaw = null, prevRaw = null;
-const pctOf = (raw) => parseTelemetry(Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, raw)).batteryPct;
-const tileName = (c) => (c === 0xff ? 'none' : TILE_NAMES[c] ?? 'unknown');
+const tileName = (c) => (c === 0xff ? 'none' : protocolTileName(c));
 const tileLabel = (c) => `0x${h2(c)} ${tileName(c)}`;
 
 ble.onRaw = (b) => {
@@ -225,7 +228,7 @@ function battSummary() {
   const v = D.battLog.map((e) => e.raw);
   if (!v.length) return null;
   const min = Math.min(...v), max = Math.max(...v);
-  return { samples: v.length, first: v[0], last: v.at(-1), min, max, lastPct: pctOf(v.at(-1)) };
+  return { samples: v.length, first: v[0], last: v.at(-1), min, max, lastPct: batteryPctOf(v.at(-1)) };
 }
 
 // ---- Render (at most every 100 ms) ----
@@ -235,7 +238,7 @@ function render() {
   if (lastRaw) {
     $('rawHex').innerHTML = Array.from(lastRaw, (v, i) => `<span class="${!prevRaw || prevRaw[i] !== v ? 'chg' : ''}">${h2(v)}</span>`).join(' ');
     $('battRaw').textContent = lastRaw[10];
-    $('battPct').textContent = `${pctOf(lastRaw[10])}%`;
+    $('battPct').textContent = `${batteryPctOf(lastRaw[10])}%`;
     $('counter').textContent = lastRaw[11];
     const tn = tileLabel(lastRaw[12]);
     $('tileNow').textContent = tn; $('tileNow2').textContent = tn;
@@ -286,7 +289,7 @@ function buildReport() {
     events: D.events,
     tilesSeen: D.tilesSeen,
     tileLog: D.tileLog,
-    battery: { summary: battSummary(), scaleGuess: { empty: 138, full: 155 }, log: D.battLog },
+    battery: { summary: battSummary(), scaleGuess: raw.BATTERY, log: D.battLog },
     lastRawNotifications: D.raw,
     commandsUsed: { assist: Object.keys(D.used.assist), flags: Object.keys(D.used.flags), lastFrame: hex(frame()) },
   };
