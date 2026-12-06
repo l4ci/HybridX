@@ -108,10 +108,6 @@ for (const cfg of [{ ...MANUAL, mode: 'arcade' }, { ...MANUAL, gearbox: 'auto' }
 { const { gb, sim, seen } = mk(MANUAL);
   assert.equal(gb.shift(-1), false); assert.deepEqual(seen.map((r) => [r.ok, r.gear, r.dir]), [[false, 1, -1]]);
   sim.gear = 3; sim.v = 0.5; assert.equal(gb.shift(-1), false); assert.equal(sim.gear, 3); assert.equal(seen.at(-1).ok, false); }
-// setCfg owns sim.auto and sim.stick.
-{ const { gb, sim } = mk({ ...MANUAL, shifter: 'stick' }); assert.deepEqual([sim.auto, sim.stick], [false, true]);
-  gb.setCfg({ ...MANUAL, gearbox: 'auto' }); assert.deepEqual([sim.auto, sim.stick], [true, false]);
-  gb.setCfg({ ...MANUAL, shifter: 'paddles' }); assert.deepEqual([sim.auto, sim.stick], [false, false]); }
 
 // The DOM glue, on fake elements.
 const el = (box) => Object.assign(new EventTarget(), { getBoundingClientRect: () => box, setPointerCapture() {} });

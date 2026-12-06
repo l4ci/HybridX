@@ -29,8 +29,11 @@ export const realClock = {
   clearInterval: (id) => clearInterval(id),
 };
 
+// Wait before each retry, in ms; the last one repeats.
+export const RETRY_MS = [500, 1000, 2000, 4000];
+
 // getPacket(): the command bytes to send right now.
-export function createCarSession({ transport, clock = realClock, getPacket, retry = [500, 1000, 2000, 4000] }) {
+export function createCarSession({ transport, clock = realClock, getPacket, retry = RETRY_MS }) {
   const listeners = {};
   const on = (event, fn) => { (listeners[event] ??= new Set()).add(fn); return () => listeners[event].delete(fn); };
   const emit = (event, ...args) => { for (const fn of [...(listeners[event] ?? [])]) fn(...args); };

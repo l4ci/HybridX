@@ -2,11 +2,8 @@
 // the clock is injected. It owns the controls, the simulation and everything that decides what the car gets:
 // arbitration between inputs, what "let go" means, the gas lock, engine off, creep guard, brake light.
 import { drive as encode, stepOf } from '../protocol.js';
+import { profile } from './settings.js';
 import { createSim, step as simStep, reset as simReset, rpmOf, GEAR_TOP, NEUTRAL, REVERSE_GEAR } from '../sim.js';
-
-// Realistic mode keeps the steering where the thumb left it, like a real wheel. Not with Track mode on:
-// there the car's lane assist steers, and any held steer value fights it (real-car test 2026-12).
-export const steeringHolds = (cfg) => cfg.mode === 'real' && !cfg.track;
 
 export function createDrive({ cfg, sim = createSim(), now = () => performance.now() }) {
   const hands = new Map();          // name -> { priority, p, w, at, hand }
@@ -20,7 +17,7 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
   let last = now();
   let cur = null, curKey = '';      // the frame bytes now, and the same as a string for change detection
 
-  const real = () => cfg.mode === 'real';
+  const real = () => profile(cfg).real;
 
   // Per axis: the highest priority wins, then the newest report. Hands with null are not on that axis.
   function winner(axis) {
@@ -35,10 +32,10 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
   const thumbPedal = () => winner('p') ?? 0;
   const pedal = () => (gasLock ? 0 : thumbPedal());
 
-  // Steering holds or centres on release, see steeringHolds.
+  // Steering holds or centres on release, see profile().steeringHolds.
   function resolve() {
     const w = winner('w');
-    steer = w ?? (steeringHolds(cfg) ? steer : 0);
+    steer = w ?? (profile(cfg).steeringHolds ? steer : 0);
   }
 
   // Brake light: arcade = no gas; realistic = braking or standing still. Engine off: all lights off.
@@ -128,7 +125,8 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
     engine(on) { engineOn = on; refresh(); },
     setCfg(c = cfg) {
       cfg = c;
-      sim.boost = cfg.realism === 'boost' ? 2 : 1;
+      const p = profile(cfg);                          // the only writer of these three
+      sim.boost = p.boost; sim.auto = p.auto; sim.stick = p.stick;
       resolve(); refresh();
     },
   };

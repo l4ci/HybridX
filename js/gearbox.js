@@ -2,6 +2,7 @@
 // mode / gearbox / shifter checks, the flick rules, the H-gate geometry and the feedback fan-out.
 // The sim stays the authority on which gear is allowed. No DOM at import time: Node can test this file;
 // the DOM feedback lives in gearbox-dom.js.
+import { profile } from './settings.js';
 import { shift as simShift, selectGear, NEUTRAL, REVERSE_GEAR } from '../sim.js';
 
 // ---- Swipe to shift (Shifter = swipe): a quick sideways flick of the gas / brake thumb shifts ----
@@ -97,8 +98,8 @@ export function gateModel() {
 export function createGearbox({ sim, cfg, now = () => performance.now(), feedback }) {
   const gate = gateModel();
   let held = false;                                       // a finger is on the stick
-  const manual = () => cfg.mode === 'real' && cfg.gearbox === 'manual';
-  const swipeOn = () => manual() && cfg.shifter === 'swipe';
+  const manual = () => profile(cfg).manual;
+  const swipeOn = () => profile(cfg).swipeOn;
 
   function render() { feedback.stick?.({ knob: held ? gate.knob() : gate.rest(sim), gear: sim.gear }); }
 
@@ -122,9 +123,7 @@ export function createGearbox({ sim, cfg, now = () => performance.now(), feedbac
     shift: (dir, btn) => request(dir, 'button', btn),     // paddles, keys, gamepad
     render,
     setCfg(c = cfg) {
-      cfg = c;
-      sim.auto = cfg.gearbox === 'auto';
-      sim.stick = cfg.gearbox === 'manual' && cfg.shifter === 'stick';
+      cfg = c;                                        // drive.setCfg sets sim.auto and sim.stick
     },
 
     // Flick detector on the pointer events of el. The thumb is measured from the centre of `centre`

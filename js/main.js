@@ -1,13 +1,14 @@
 // Entry point: wires the modules together, runs the main loop, applies the settings.
 import { ASSIST_LEVELS } from '../protocol.js';
-import { cfg, saveCfg } from './settings.js';
-import { $, state, drive, sim, engine, session } from './state.js';
+import { cfg, settings, profile } from './settings.js';
+import { $, state, drive, engine, session } from './state.js';
 import { bindCarUi, setNotice } from './car-ui.js';
 import { onTap } from './tap.js';
 import { buildGauge, startGauge } from './gauge.js';
 import { render, initTouch, stepWheelReturn, resetTouch } from './input-touch.js';
 import { gearbox } from './gearbox-dom.js';
 import { keys, initKeyboard, pollGamepad, holdPad } from './input-devices.js';
+import { createSafety } from './safety.js';
 import { initHelp } from './help.js';
 import { initLapPanel, lapTile } from './lap-panel.js';
 import { initTilt, enableTilt, disableTilt, resetCentre } from './tilt.js';
@@ -16,18 +17,13 @@ const notice = (msg) => setNotice($('notice'), msg);
 
 // The thumbs are gone: put the controls on screen back to zero.
 function resetControls() { keys.clear(); holdPad(); resetTouch(); render(); gearbox.render(); }
-// Hard stop (safety): the core also resets the simulation, so the car does not roll on.
-function stop(why) { drive.halt(why); resetControls(); }
+const safety = createSafety({ drive, resetControls });
 
 // ---- Car link ----
-// The shared UI (button, status line, notice, rate) is in car-ui.js; the safety decisions are here.
+// The shared UI (button, status line, notice, rate) is in car-ui.js; what an event does is in safety.js.
 bindCarUi({
   session, els: { connect: $('connect'), status: $('status'), notice: $('notice'), rate: $('rate') },
-  onLinkEvent: (e) => {
-    if (e === 'lost') { drive.linkLost(); resetControls(); }   // a thumb that is still down must lift before the gas works again
-    else if (e === 'restored') drive.linkBack();
-    else stop(e === 'user' ? 'user' : 'link');
-  },
+  onLinkEvent: (e) => safety.on(e === 'lost' || e === 'restored' || e === 'user' ? e : 'link'),
 });
 session.on('telemetry', (t) => {
   $('batt').textContent = `${t.batteryPct}%`;
@@ -56,14 +52,14 @@ document.addEventListener('pointerdown', () => { if (cfg.sound) engine.unlock();
 
 initTouch();
 gearbox.bindGate($('hshift'));
-initKeyboard(() => stop('user'));
+initKeyboard(() => safety.on('user'));
 initHelp();
 initLapPanel();
 initTilt(notice);
 
 // Safety: stop when the tab loses focus.
-document.addEventListener('visibilitychange', () => { if (document.hidden) stop('blur'); });
-addEventListener('blur', () => stop('blur'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) safety.on('blur'); });
+addEventListener('blur', () => safety.on('blur'));
 
 // ---- Engine on/off ----
 onTap($('engineBtn'), () => {
@@ -73,7 +69,7 @@ onTap($('engineBtn'), () => {
   $('engineBtn').classList.toggle('on', on);
 });
 
-$('openHelp').addEventListener('pointerdown', () => stop('menu'));   // the thumbs leave the controls
+$('openHelp').addEventListener('pointerdown', () => safety.on('menu'));   // the thumbs leave the controls
 
 // ---- Splash: tap to start. The tap is also the user gesture iOS needs for audio. ----
 function startApp() {
@@ -87,39 +83,40 @@ addEventListener('keydown', (e) => { if (e.code === 'Enter') startApp(); });
 
 // ---- Config menu ----
 // Opening the menu stops the car: the thumbs are off the controls while it is open.
-onTap($('openConfig'), () => { stop('menu'); $('config').classList.add('open'); });
+onTap($('openConfig'), () => { safety.on('menu'); $('config').classList.add('open'); });
 $('closeConfig').onclick = () => $('config').classList.remove('open');
 $('config').addEventListener('pointerdown', (e) => { if (e.target === $('config')) $('config').classList.remove('open'); });
 
 function applyCfg() {
-  document.body.classList.toggle('real', cfg.mode === 'real');
-  document.body.classList.toggle('wheelctl', cfg.controls === 'wheel');
-  document.body.classList.toggle('tiltctl', cfg.controls === 'tilt');
+  const p = profile(cfg);
+  document.body.classList.toggle('real', p.real);
+  document.body.classList.toggle('wheelctl', p.wheel);
+  document.body.classList.toggle('tiltctl', p.tilt);
   // Tilt: the gas pedal moves from the left pedal pair into the right zone. Same element, same logic.
-  const gasHome = cfg.controls === 'tilt' ? $('steerZone') : $('pedals');
+  const gasHome = p.tilt ? $('steerZone') : $('pedals');
   if ($('gasPedal').parentElement !== gasHome) gasHome.append($('gasPedal'));
-  if (cfg.controls !== 'tilt') disableTilt();
-  document.body.classList.toggle('auto', cfg.gearbox === 'auto');
+  if (!p.tilt) disableTilt();
+  document.body.classList.toggle('auto', p.auto);
   drive.setCfg(cfg);
-  gearbox.setCfg(cfg);
-  document.body.classList.toggle('hstick', sim.stick);
-  document.body.classList.toggle('swipeshift', cfg.gearbox === 'manual' && cfg.shifter === 'swipe');
+  document.body.classList.toggle('hstick', p.stick);
+  document.body.classList.toggle('swipeshift', p.swipeOn);
   for (const k of ['lights', 'blink', 'track']) $(k).classList.toggle('on', cfg[k]);
   $('sound').classList.toggle('on', cfg.sound); $('sound').textContent = cfg.sound ? 'On' : 'Off';
   buildGauge();
   gearbox.render();
-  saveCfg();
 }
-const bindSelect = (id, key, parse = String, onChange) => {
+settings.subscribe(applyCfg);   // every settings.set re-applies, and saves
+// stops: the thumbs leave the controls, so the car stops before the change applies.
+const bindSelect = (id, key, parse = String, { stops = false, after } = {}) => {
   $(id).value = String(cfg[key]);
-  $(id).onchange = () => { cfg[key] = parse($(id).value); onChange?.(); applyCfg(); };
+  $(id).onchange = () => { if (stops) safety.on('menu'); settings.set(key, parse($(id).value)); after?.(); };
 };
 for (const { label, value } of ASSIST_LEVELS) $('assist').add(new Option(`${label} (0x${value.toString(16)})`, value));
-bindSelect('mode', 'mode', String, () => stop('menu'));   // a mode change starts from standstill
-bindSelect('gearbox', 'gearbox', String, () => stop('menu'));
+bindSelect('mode', 'mode', String, { stops: true });   // a mode change starts from standstill
+bindSelect('gearbox', 'gearbox', String, { stops: true });
 bindSelect('realism', 'realism');
-bindSelect('shifter', 'shifter', String, () => stop('menu'));
-bindSelect('controlsSel', 'controls', String, () => { stop('menu'); if (cfg.controls === 'tilt') enableTilt(); });
+bindSelect('shifter', 'shifter', String, { stops: true });
+bindSelect('controlsSel', 'controls', String, { stops: true, after: () => { if (profile(cfg).tilt) enableTilt(); } });
 bindSelect('tiltDeg', 'tiltDeg', Number);
 $('tiltReset').onclick = async () => {
   if (!(await resetCentre())) return;
@@ -129,8 +126,8 @@ $('tiltReset').onclick = async () => {
 bindSelect('unit', 'unit');
 bindSelect('topSpeed', 'topSpeed', Number);
 bindSelect('assist', 'assist', Number);
-for (const k of ['lights', 'blink', 'track']) $(k).onclick = () => { cfg[k] = !cfg[k]; applyCfg(); };
-$('sound').onclick = () => { cfg.sound = !cfg.sound; if (cfg.sound) engine.unlock(); applyCfg(); };
+for (const k of ['lights', 'blink', 'track']) $(k).onclick = () => settings.set(k, !cfg[k]);
+$('sound').onclick = () => { settings.set('sound', !cfg.sound); if (cfg.sound) engine.unlock(); };
 applyCfg();
 
 startGauge();

@@ -14,7 +14,7 @@
 // counter-clockwise from natural portrait: 0, 90 (top of the phone points left), 180, 270.
 // Rotating the vector by that angle gives its x/y in screen coordinates. The wheel angle is then
 // atan2(-sx, sy): positive = top edge tilted right = clockwise = steer right.
-import { cfg, saveCfg } from './settings.js';
+import { cfg, settings } from './settings.js';
 import { $, drive } from './state.js';
 import { render } from './input-touch.js';
 
@@ -134,8 +134,7 @@ export async function resetCentre() {
   if (ok === null) return armRetry();
   for (let i = 0; i < 14 && filt === null; i++) await new Promise((r) => setTimeout(r, 50));
   if (filt === null) return unavailable(MSG_NO_DATA);
-  cfg.tiltCentre = Math.round(filt * 10) / 10;
-  saveCfg();
+  settings.set('tiltCentre', Math.round(filt * 10) / 10);
   apply();
   return true;
 }

@@ -1,8 +1,7 @@
 // Touch controls: thumb sliders, steering wheel, pedals, shift paddles. (Tilt steering lives in tilt.js and
 // reuses the pedals: the gas pedal moves into the right zone, see applyCfg in main.js.)
-import { cfg } from './settings.js';
+import { cfg, profile } from './settings.js';
 import { $, drive } from './state.js';
-import { steeringHolds } from './drive.js';
 import { gearbox } from './gearbox-dom.js';
 
 // One hand for every touch control. What a release means (steering holds or centres) is the drive core's call;
@@ -27,7 +26,7 @@ const offsetFromSteer = (st) => (st === 0 ? 0 : Math.sign(st) * (STEER_DEAD + Ma
 
 // Wheel: grab anywhere on the wheel and turn it around its centre. Turning is relative, so
 // grabbing does not jerk the wheel. WHEEL_TURN_DEG of rotation = full lock.
-const WHEEL_TURN_DEG = 90, WHEEL_DEAD_DEG = 4, WHEEL_RETURN_DEG_PER_S = 540;
+export const WHEEL_TURN_DEG = 90, WHEEL_DEAD_DEG = 4, WHEEL_RETURN_DEG_PER_S = 540;
 let wheelAngle = 0, wheelReturning = false, wheelHold = null;
 const angleFromSteer = (st) => (st === 0 ? 0 : Math.sign(st) * (WHEEL_DEAD_DEG + Math.abs(st) * (WHEEL_TURN_DEG - WHEEL_DEAD_DEG)));
 
@@ -116,7 +115,7 @@ function wheelZone() {
     if (!wheelHold || e.pointerId !== wheelHold.id) return;
     wheelHold = null; steerFinger = false;
     // Arcade: the wheel turns back by itself and reports on the way. Realistic: the wheel stays put.
-    wheelReturning = !steeringHolds(cfg);
+    wheelReturning = !profile(cfg).steeringHolds;
     if (!wheelReturning) touch.wheel(null);
     zone.classList.remove('active');
   };

@@ -6,7 +6,7 @@ import { LIGHT_BRAKE, stepOf } from './protocol.js';
 
 const REAL = { mode: 'real', gearbox: 'auto', lights: true, blink: false, track: true };
 const ARCADE = { ...REAL, mode: 'arcade' };
-// The gearbox sets sim.auto / sim.stick from the cfg; the drive core only runs the physics.
+// drive.setCfg sets sim.auto / sim.stick / sim.boost from the cfg; the gearbox only reads them.
 const mk = (cfg, extra = {}) => {
   const c = { ...cfg, ...extra }, d = createDrive({ cfg: c, now: () => 0 });
   d.gearbox = createGearbox({ sim: d.sim, cfg: c, feedback: { shifted() {} } });
