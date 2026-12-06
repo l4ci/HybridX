@@ -17,25 +17,36 @@ function keyState(dir) {
   render();
 }
 
-let padWasActive = false;
+let padWasActive = false, padSteering = false;
+let padHeld = false;   // after a hard stop the pad must be let go before it drives again
 const padShift = { lb: false, rb: false };
+// A hard stop clears the hands, but a polled trigger that is still pulled would report again 20 ms later.
+export const holdPad = () => { padHeld = true; };
+const release = () => { if (padWasActive) { centre(pad); pad.off(); render(); } padWasActive = padSteering = false; };
 // Polled from the main loop.
 export function pollGamepad() {
   const gp = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
-  if (!gp) { if (padWasActive) { centre(pad); pad.off(); render(); } padWasActive = false; return; }
+  if (!gp) return release();
   const dz = (v) => (Math.abs(v) < 0.08 ? 0 : v);
   const steer = dz(gp.axes[0] ?? 0);
   const throttle = (gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0);
   const lb = !!gp.buttons[4]?.pressed, rb = !!gp.buttons[5]?.pressed;
+  const active = steer !== 0 || Math.abs(throttle) > 0.02;
+  if (!active) padHeld = false;
+  // A menu is open, or the pad is held after a stop: the pad does nothing (the stop already cleared it).
+  if (padHeld || document.querySelector('.overlay.open')) { padWasActive = padSteering = false; padShift.lb = lb; padShift.rb = rb; return; }
   if (rb && !padShift.rb) gearbox.shift(+1, $('shiftUp'));
   if (lb && !padShift.lb) gearbox.shift(-1, $('shiftDown'));
   padShift.lb = lb; padShift.rb = rb;
-  const active = steer !== 0 || Math.abs(throttle) > 0.02;
   // Letting go is a lift, not a hard stop: in realistic mode the car rolls out. The stick springs
   // back to the centre by itself, so steer 0 is where the driver's hand is.
-  if (active) { pad.wheel(steer); pad.pedal(throttle); render(); }
-  else if (padWasActive) { centre(pad); pad.off(); render(); }
-  padWasActive = active;
+  if (!active) return release();
+  // A centred stick lets go of the wheel, so tilt steering keeps working while the trigger is held.
+  if (steer !== 0) { pad.wheel(steer); padSteering = true; }
+  else if (padSteering) { centre(pad); padSteering = false; }
+  pad.pedal(throttle);
+  padWasActive = true;
+  render();
 }
 
 export function initKeyboard(stop) {

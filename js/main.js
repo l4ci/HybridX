@@ -7,7 +7,7 @@ import { onTap } from './tap.js';
 import { buildGauge, startGauge } from './gauge.js';
 import { render, initTouch, stepWheelReturn, resetTouch } from './input-touch.js';
 import { gearbox } from './gearbox-dom.js';
-import { keys, initKeyboard, pollGamepad } from './input-devices.js';
+import { keys, initKeyboard, pollGamepad, holdPad } from './input-devices.js';
 import { initHelp } from './help.js';
 import { initLapPanel, lapTile } from './lap-panel.js';
 import { initTilt, enableTilt, disableTilt, resetCentre } from './tilt.js';
@@ -15,7 +15,7 @@ import { initTilt, enableTilt, disableTilt, resetCentre } from './tilt.js';
 const notice = (msg) => setNotice($('notice'), msg);
 
 // The thumbs are gone: put the controls on screen back to zero.
-function resetControls() { keys.clear(); resetTouch(); render(); gearbox.render(); }
+function resetControls() { keys.clear(); holdPad(); resetTouch(); render(); gearbox.render(); }
 // Hard stop (safety): the core also resets the simulation, so the car does not roll on.
 function stop(why) { drive.halt(why); resetControls(); }
 

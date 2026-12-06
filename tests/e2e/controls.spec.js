@@ -141,6 +141,25 @@ test.describe('gamepad release', () => {
   });
 });
 
+test.describe('gamepad and hard stops', () => {
+  test('a held trigger does not drive while the settings are open, and not after them until let go', async ({ app: p }) => {
+    await connect(p);
+    await pad(p, { rt: 0.8 });
+    await waitFrame(p, (f) => f.thr > 20);
+    await p.click('#openConfig');
+    await waitFrame(p, (f) => f.thr === 0);
+    await p.waitForTimeout(200);
+    expect((await lastWrite(p)).thr).toBe(0);                  // the trigger is still pulled
+    await p.click('#closeConfig');
+    await p.waitForTimeout(200);
+    expect((await lastWrite(p)).thr).toBe(0);                  // still held after the stop
+    await pad(p);
+    await p.waitForTimeout(100);
+    await pad(p, { rt: 0.8 });
+    await waitFrame(p, (f) => f.thr > 20);                     // let go once: it drives again
+  });
+});
+
 // iOS fires no click while another finger is down, so buttons used while driving react to the pointer.
 test.describe('buttons while a thumb holds the gas', () => {
   for (const [id, check] of [

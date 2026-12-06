@@ -17,4 +17,5 @@ function load() {
 
 // Mutated in place by the config menu; every module reads the same object.
 export const cfg = load();
-export const saveCfg = () => localStorage.setItem(KEY, JSON.stringify(cfg));
+// Blocked storage (private mode, cookies off) must not stop the app: the settings then last for this visit.
+export const saveCfg = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} };

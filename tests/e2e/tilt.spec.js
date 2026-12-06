@@ -312,3 +312,23 @@ for (const [name, custom] of sizes) {
     });
   }
 }
+
+test.describe('tilt with a gamepad', () => {
+  test.use({ settings: { controls: 'tilt', mode: 'arcade' } });
+  test('a centred stick with the trigger held leaves the steering to tilt', async ({ app: p }) => {
+    await tilt(p, { angle: 90, roll: 0 });
+    await connect(p);
+    await settle(p);
+    await p.evaluate(() => {
+      const b = (v) => ({ value: v, pressed: v > 0.5 });
+      window.__pad = { axes: [0, 0], buttons: Array.from({ length: 8 }, (_, i) => b(i === 7 ? 0.8 : 0)) };
+      navigator.getGamepads = () => [window.__pad];
+    });
+    await tilt(p, { roll: 40 });
+    await waitFrame(p, (f) => f.st === 127 && f.thr > 20);
+    await p.evaluate(() => { window.__pad.axes[0] = -1; });    // the stick steers over tilt
+    await waitFrame(p, (f) => f.st === -127);
+    await p.evaluate(() => { window.__pad.axes[0] = 0; });     // centred again: tilt is back
+    await waitFrame(p, (f) => f.st === 127);
+  });
+});
