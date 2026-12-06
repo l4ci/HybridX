@@ -26,36 +26,24 @@ function arcPath(frac, r) {
   return `M ${x1} ${y1} A ${r} ${r} 0 ${a - G.from > 180 ? 1 : 0} 1 ${x2} ${y2}`;
 }
 
-// Drawn once per screen frame. Needle and rpm ring are smoothed over TIME (not per tick), so
-// irregular timers do not make them jump. The number has hysteresis: thumb jitter of a pixel
-// or two must not make the digits flicker.
-const NEEDLE_TAU = 0.15, RPM_TAU = 0.08, DIGIT_STEP = 3;
-let shownSpeed = 0, shownRpm = 0, shownDigits = 0, rpmHot = false, lastFrame = performance.now();
-function renderGauge(now) {
+// Drawn once per screen frame; the smoothing is in dashboard.js.
+let lastFrame = performance.now();
+function renderGauge(now, dash) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
-  const k = (tau) => 1 - Math.exp(-dt / tau);
-  const f = drive.frame();
-  const frac = Math.min(1, Math.abs(f.out));
-  shownSpeed += (frac - shownSpeed) * k(NEEDLE_TAU);
-  const [x, y] = polar(G.from + (G.to - G.from) * shownSpeed, G.r - 14);
+  const f = drive.frame(), real = cfg.mode === 'real';
+  const d = dash.gauge(f, dt, { max: gaugeMax(), real });
+  const [x, y] = polar(G.from + (G.to - G.from) * d.needle, G.r - 14);
   $('needle').setAttribute('x2', x.toFixed(1)); $('needle').setAttribute('y2', y.toFixed(1));
-  const target = Math.round(shownSpeed * gaugeMax());
-  if (frac === 0 && target === 0) shownDigits = 0;
-  else if (Math.abs(target - shownDigits) >= DIGIT_STEP) shownDigits = target;
-  $('speedText').textContent = shownDigits;
-  if (cfg.mode === 'real') {
-    const rpm = f.engineOn ? Math.min(1, f.rpm) : 0;
-    shownRpm += (rpm - shownRpm) * k(RPM_TAU);
+  $('speedText').textContent = d.digits;
+  if (real) {
     $('gearText').textContent = f.gear === NEUTRAL ? 'N' : f.gear === REVERSE_GEAR ? 'R' : String(f.gear);
-    $('rpmArc').setAttribute('d', f.engineOn ? arcPath(Math.max(0.06, shownRpm), 95) : '');
-    // red above 90%, back to green below 85%: no blinking at the edge
-    rpmHot = f.limiter || shownRpm > (rpmHot ? 0.85 : 0.9);
-    $('rpmArc').classList.toggle('hot', rpmHot);
+    $('rpmArc').setAttribute('d', f.engineOn ? arcPath(Math.max(0.06, d.rpm), 95) : '');
+    $('rpmArc').classList.toggle('hot', d.hot);
   }
 }
 
-export function startGauge() {
-  (function frame(now) { renderGauge(now); requestAnimationFrame(frame); })(performance.now());
+export function startGauge(dash) {
+  (function frame(now) { renderGauge(now, dash); requestAnimationFrame(frame); })(performance.now());
 }
 
 export function flashGear(ok) {

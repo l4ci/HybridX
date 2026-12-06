@@ -3,35 +3,21 @@
 import { cfg, profile } from './settings.js';
 import { $, drive } from './state.js';
 import { gearbox } from './gearbox-dom.js';
+import { clamp1, STEER_DEAD, KNOB_TRAVEL, WHEEL_LOCK_DEG, offsetFromSteer, steerFromOffset, angleFromSteer,
+         steerFromAngle, turnWheel, wheelReturnStep } from './steer-model.js';
 
 // One hand for every touch control. What a release means (steering holds or centres) is the drive core's call;
 // only the wheel's return animation below needs to know, to look right.
 const touch = drive.hand('touch');
 
-const clamp1 = (v) => Math.max(-1, Math.min(1, v));
-// Steering geometry, as fractions of the steering track width (each side of centre):
-//   |offset| <= STEER_DEAD  -> straight (an easy-to-hit centre)
-//   |offset| >= STEER_REACH -> full lock (short travel = quick steering)
-// The knob is drawn under the finger (KNOB_TRAVEL), so what you see is where your thumb is.
-const STEER_DEAD = 0.04, STEER_REACH = 0.28, KNOB_TRAVEL = 0.4;
-const WHEEL_LOCK_DEG = 120;          // wheel rotation at full lock
 let steerPos = 0;                    // knob position, -1..1 of KNOB_TRAVEL
 let steerFinger = false;             // a finger is on the steering zone
-function steerFromOffset(off) {       // off: finger offset / track width
-  const a = Math.abs(off);
-  return a <= STEER_DEAD ? 0 : Math.sign(off) * Math.min(1, (a - STEER_DEAD) / (STEER_REACH - STEER_DEAD));
-}
-// Inverse, for keyboard / gamepad / reset: where the knob would be for a given steering value.
-const offsetFromSteer = (st) => (st === 0 ? 0 : Math.sign(st) * (STEER_DEAD + Math.abs(st) * (STEER_REACH - STEER_DEAD)));
-
-// Wheel: grab anywhere on the wheel and turn it around its centre. Turning is relative, so
-// grabbing does not jerk the wheel. WHEEL_TURN_DEG of rotation = full lock.
-export const WHEEL_TURN_DEG = 90, WHEEL_DEAD_DEG = 4, WHEEL_RETURN_DEG_PER_S = 540;
 let wheelAngle = 0, wheelReturning = false, wheelHold = null;
-const angleFromSteer = (st) => (st === 0 ? 0 : Math.sign(st) * (WHEEL_DEAD_DEG + Math.abs(st) * (WHEEL_TURN_DEG - WHEEL_DEAD_DEG)));
 
 // ---- Rendering: knob travel is 40% of the track either side of centre ----
-// Reads the values from the drive core; the core pushes new frames to the car itself.
+// Reads the values from the drive core; the core pushes new frames to the car itself. main.js draws it
+// after every report (drive 'controls'); the touch handlers call it only where the drawing depends on a
+// state the core does not know (the finger on the slider, the wheel angle).
 export function render() {
   const { steer, pedal: thumb } = drive.frame();
   // While a finger holds the steering, the knob stays under it; otherwise derive it from the value.
@@ -58,17 +44,15 @@ function thumbZone(zoneId, trackId, axis) {
       touch.pedal(clamp1(-(e.clientY - (r.top + r.height / 2)) / (r.height * 0.4)));
     } else {
       const off = (e.clientX - (r.left + r.width / 2)) / r.width;
+      steerPos = clamp1(off / KNOB_TRAVEL);          // before the report: the view redraws on it
       touch.wheel(steerFromOffset(off));
-      steerPos = clamp1(off / KNOB_TRAVEL);
     }
-    render();
   };
   const release = (e) => {
     if (e.pointerId !== pointer) return;
     pointer = null; zone.classList.remove('active');
     if (axis === 'steer') steerFinger = false;
     if (axis === 'steer') touch.wheel(null); else touch.pedal(null);
-    render();
   };
   // The gas thumb also shifts by flicking. Registered first: the flick is read before the gas moves.
   if (axis === 'throttle') gearbox.bindSwipe(zone, { centre: track, accept: () => cfg.controls === 'sliders' });
@@ -84,11 +68,7 @@ function thumbZone(zoneId, trackId, axis) {
   zone.addEventListener('lostpointercapture', release);
 }
 
-function setSteerFromWheel() {
-  const a = Math.abs(wheelAngle);
-  touch.wheel(a <= WHEEL_DEAD_DEG ? 0 : Math.sign(wheelAngle) * Math.min(1, (a - WHEEL_DEAD_DEG) / (WHEEL_TURN_DEG - WHEEL_DEAD_DEG)));
-  render();
-}
+const setSteerFromWheel = () => touch.wheel(steerFromAngle(wheelAngle));
 function wheelPolar(e) {
   const r = $('wheel').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   return { a: (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI, d: Math.hypot(e.clientX - cx, e.clientY - cy) / (r.width / 2) };
@@ -104,11 +84,10 @@ function wheelZone() {
   zone.addEventListener('pointermove', (e) => {
     if (!wheelHold || e.pointerId !== wheelHold.id) return;
     const { a, d } = wheelPolar(e);
-    let da = a - wheelHold.last;
-    da = ((da + 540) % 360) - 180;                     // shortest way round
+    const from = wheelHold.last;
     wheelHold.last = a;
     if (d < 0.2) return;                               // near the hub the angle jumps: ignore
-    wheelAngle = Math.max(-WHEEL_TURN_DEG, Math.min(WHEEL_TURN_DEG, wheelAngle + da));
+    wheelAngle = turnWheel(wheelAngle, from, a);
     setSteerFromWheel();
   });
   const release = (e) => {
@@ -125,8 +104,7 @@ function wheelZone() {
 // Wheel mode: after release the wheel turns back to straight by itself. Called from the main loop.
 export function stepWheelReturn(dt) {
   if (!wheelReturning) return;
-  const stepDeg = WHEEL_RETURN_DEG_PER_S * dt;
-  wheelAngle = Math.abs(wheelAngle) <= stepDeg ? 0 : wheelAngle - Math.sign(wheelAngle) * stepDeg;
+  wheelAngle = wheelReturnStep(wheelAngle, dt);
   setSteerFromWheel();
   if (wheelAngle === 0) { wheelReturning = false; touch.wheel(null); }
 }
@@ -137,7 +115,6 @@ function setPedal(key, v) {
   pedal[key] = v;
   $(key + 'Pedal').querySelector('.fill').style.height = `${v === 0 ? 0 : ((v - 0.2) / 0.8) * 100 + 4}%`;
   touch.pedal(pedal.gas || pedal.brake ? pedal.gas - pedal.brake : null);   // null = both thumbs off
-  render();
 }
 function pedals() {
   for (const key of ['gas', 'brake']) {

@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "python3 -m http.server 8000",
-    "test": "node test.mjs && node sim.test.mjs && node laps.test.mjs && node drive.test.mjs && node gearbox.test.mjs && node session.test.mjs && node settings.test.mjs && node diag-log.test.mjs",
+    "test": "node test.mjs && node sim.test.mjs && node laps.test.mjs && node drive.test.mjs && node gearbox.test.mjs && node session.test.mjs && node settings.test.mjs && node diag-log.test.mjs && node tilt-model.test.mjs && node steer-model.test.mjs && node gamepad.test.mjs && node dashboard.test.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

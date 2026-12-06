@@ -96,7 +96,8 @@ Checked on a real car: the assist levels, the steering byte and the start/finish
 index.html        markup
 diag.html         diagnostics page for real-car tests (js/diag.js)
 css/app.css       styles
-js/               app modules (Bluetooth, input, gauge, shifters, laps, help, settings, safety)
+js/               app modules (Bluetooth, input, gauge, shifters, laps, help, settings, safety);
+                  pure models: drive, tilt-model, steer-model, gamepad, dashboard (Node-testable)
 protocol.js       command frames, checksum, telemetry
 sim.js            drivetrain simulation
 engine-sound.js   Web Audio engine sound

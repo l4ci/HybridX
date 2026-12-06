@@ -12,7 +12,6 @@ export const $ = (id) => document.getElementById(id);
 export const drive = createDrive({ cfg });
 export const sim = drive.sim;
 export const engine = new EngineSound();
-export const state = { engineStartAt: -1e9 };   // for the rev flare when the engine starts
 
 export const session = createCarSession({ transport: webBluetoothTransport(navigator.bluetooth), getPacket: () => drive.packet() });
-drive.onDirty = () => session.pump();            // a new frame goes out at once; the heartbeat covers the rest
+drive.on('bytes', () => session.pump());         // a new frame goes out at once; the heartbeat covers the rest

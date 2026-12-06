@@ -102,8 +102,8 @@ for (const cfg of [REAL, ARCADE]) {
   rolling(d, h); assert.ok(!brakeLight(d.frame())); h.pedal(-0.5); assert.ok(brakeLight(d.frame()));
   h.pedal(null); assert.ok(!brakeLight(d.tick(0.02)), 'rolling, off the brake'); }
 
-// onDirty fires exactly when the bytes change.
-{ const d = mk(ARCADE); let n = 0; d.onDirty = () => n++;
+// 'bytes' fires exactly when the bytes change.
+{ const d = mk(ARCADE); let n = 0; d.on('bytes', () => n++);
   const h = d.hand('touch');
   h.pedal(0.5); assert.equal(n, 1);
   h.pedal(0.5); d.tick(0.02); assert.equal(n, 1, 'same bytes, no event');
@@ -115,9 +115,23 @@ for (const cfg of [REAL, ARCADE]) {
   d.engine(true); assert.equal(n, 4);
   assert.equal(stepByte(d.frame()), stepOf(0.5));
   // Realistic: the bytes follow the sim, so only ticks that change the step fire.
-  const r = mk(REAL); let m = 0; r.onDirty = () => m++; const g = r.hand('touch');
+  const r = mk(REAL); let m = 0; r.on('bytes', () => m++); const g = r.hand('touch');
   g.pedal(1); const before = m;   // the sim has not moved yet: same bytes
   r.tick(0.0001); assert.equal(m, before, 'no step change'); for (let i = 0; i < 20; i++) r.tick(0.02); assert.ok(m > before); }
+
+// 'controls' fires after every hand report, off, halt and setCfg; on() returns the unsubscribe.
+{ const d = mk(ARCADE), h = d.hand('touch'); let n = 0, b = 0;
+  const off = d.on('controls', () => n++); d.on('bytes', () => b++);
+  h.pedal(0.5); assert.equal(n, 1); h.pedal(0.5); assert.equal(n, 2, 'also when nothing changed');
+  h.wheel(0.3); assert.equal(n, 3); h.off(); assert.equal(n, 4);
+  d.halt('test'); assert.equal(n, 5); d.setCfg(); assert.equal(n, 6);
+  d.tick(0.02); assert.equal(n, 6, 'a tick is not a report');
+  assert.ok(b > 0 && b < n, 'bytes only on a change');
+  off(); h.pedal(1); assert.equal(n, 6, 'unsubscribed');
+  assert.throws(() => d.on('nope', () => {}), /unknown drive event/); }
+// The view sees the new steer inside the event.
+{ const d = mk(ARCADE), h = d.hand('touch'); let seen = null; d.on('controls', () => { seen = d.frame().steer; });
+  h.wheel(0.5); assert.equal(seen, 0.5); }
 
 // packet() is the frame bytes the car gets now.
 { const d = mk(ARCADE), h = d.hand('touch'); h.pedal(1); h.wheel(-1); assert.deepEqual([...d.packet()], [...d.frame().bytes]); assert.equal(stepByte({ bytes: d.packet() }), stepOf(1)); }

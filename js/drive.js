@@ -16,6 +16,8 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
   let arcadeV = 0, arcadeGear = 0;
   let last = now();
   let cur = null, curKey = '';      // the frame bytes now, and the same as a string for change detection
+  const subs = { bytes: new Set(), controls: new Set() };
+  const emit = (event) => { for (const fn of [...subs[event]]) fn(); };
 
   const real = () => profile(cfg).real;
 
@@ -49,7 +51,7 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
     const key = cur.join();
     if (key === curKey) return;
     curKey = key;
-    api.onDirty?.();
+    emit('bytes');
   }
 
   const lift = () => { if (thumbPedal() <= 0) gasLock = false; };   // pedal 0 or less, or no thumb at all
@@ -57,9 +59,9 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
   function makeHand(priority) {
     const h = { priority, p: null, w: null, at: { p: 0, w: 0 } };
     h.hand = {
-      pedal(v) { h.p = v; h.at.p = ++seq; if (v === null || v <= 0) lift(); refresh(); },
-      wheel(v) { h.w = v; h.at.w = ++seq; resolve(); refresh(); },
-      off() { h.p = h.w = null; lift(); resolve(); refresh(); },
+      pedal(v) { h.p = v; h.at.p = ++seq; if (v === null || v <= 0) lift(); refresh(); emit('controls'); },
+      wheel(v) { h.w = v; h.at.w = ++seq; resolve(); refresh(); emit('controls'); },
+      off() { h.p = h.w = null; lift(); resolve(); refresh(); emit('controls'); },
     };
     return h;
   }
@@ -87,7 +89,13 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
 
   const api = {
     sim,
-    onDirty: null,
+    // 'bytes': the frame bytes changed. 'controls': a hand reported, or a halt or setCfg (steer or
+    // thumb pedal may have changed). Returns the unsubscribe.
+    on(event, fn) {
+      if (!subs[event]) throw new Error(`unknown drive event: ${event}`);
+      subs[event].add(fn);
+      return () => subs[event].delete(fn);
+    },
     hand(name, { priority = 0 } = {}) {
       if (!hands.has(name)) hands.set(name, makeHand(priority));
       return hands.get(name).hand;
@@ -117,7 +125,7 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
       for (const h of hands.values()) h.p = h.w = null;
       steer = 0; out = 0; arcadeV = 0; arcadeGear = 0;
       simReset(sim);
-      refresh();
+      refresh(); emit('controls');
     },
     // The car dropped the link: a thumb that is still on the gas must lift before the gas works again.
     linkLost() { gasLock ||= thumbPedal() > 0; api.halt('link'); },
@@ -127,7 +135,7 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
       cfg = c;
       const p = profile(cfg);                          // the only writer of these three
       sim.boost = p.boost; sim.auto = p.auto; sim.stick = p.stick;
-      resolve(); refresh();
+      resolve(); refresh(); emit('controls');
     },
   };
   api.setCfg();

@@ -1,10 +1,11 @@
 // Entry point: wires the modules together, runs the main loop, applies the settings.
 import { ASSIST_LEVELS } from '../protocol.js';
 import { cfg, settings, profile } from './settings.js';
-import { $, state, drive, engine, session } from './state.js';
+import { $, drive, engine, session } from './state.js';
 import { bindCarUi, setNotice } from './car-ui.js';
 import { onTap } from './tap.js';
 import { buildGauge, startGauge } from './gauge.js';
+import { createDashboard } from './dashboard.js';
 import { render, initTouch, stepWheelReturn, resetTouch } from './input-touch.js';
 import { gearbox } from './gearbox-dom.js';
 import { keys, initKeyboard, pollGamepad, holdPad } from './input-devices.js';
@@ -13,10 +14,12 @@ import { initHelp } from './help.js';
 import { initLapPanel, lapTile } from './lap-panel.js';
 import { initTilt, enableTilt, disableTilt, resetCentre } from './tilt.js';
 
+const dash = createDashboard({ now: () => performance.now() });
 const notice = (msg) => setNotice($('notice'), msg);
 
 // The thumbs are gone: put the controls on screen back to zero.
 function resetControls() { keys.clear(); holdPad(); resetTouch(); render(); gearbox.render(); }
+drive.on('controls', render);   // every hand report, halt or setting change redraws the controls
 const safety = createSafety({ drive, resetControls });
 
 // ---- Car link ----
@@ -41,10 +44,7 @@ function loop() {
   const f = drive.tick(dt);
   stepWheelReturn(dt);
   $('gasHint').classList.toggle('show', f.gasLocked && f.pedal > 0);
-  // Start-up: a short rev flare that settles to idle.
-  const flare = Math.max(0, 1 - (now - state.engineStartAt) / 900);
-  engine.update({ rpm: Math.max(f.rpm, 0.12 + 0.4 * flare), load: Math.max(f.load, 0.5 * flare), limiter: f.limiter,
-                  active: f.engineOn && cfg.sound && !document.hidden });
+  engine.update({ ...dash.sound(f), limiter: f.limiter, active: f.engineOn && cfg.sound && !document.hidden });
 }
 
 // iOS allows audio only after a user gesture: unlock on the first touch anywhere.
@@ -65,7 +65,7 @@ addEventListener('blur', () => safety.on('blur'));
 onTap($('engineBtn'), () => {
   const on = !drive.frame().engineOn;
   drive.engine(on);
-  if (on) { state.engineStartAt = performance.now(); if (cfg.sound) engine.unlock(); }
+  if (on) { dash.engineStarted(); if (cfg.sound) engine.unlock(); }
   $('engineBtn').classList.toggle('on', on);
 });
 
@@ -75,7 +75,7 @@ $('openHelp').addEventListener('pointerdown', () => safety.on('menu'));   // the
 function startApp() {
   if ($('splash').classList.contains('gone')) return;
   $('splash').classList.add('gone');
-  if (cfg.sound) { engine.unlock(); state.engineStartAt = performance.now(); }   // rev on start
+  if (cfg.sound) { engine.unlock(); dash.engineStarted(); }   // rev on start
   if (cfg.controls === 'tilt') enableTilt();                                      // iOS: motion permission needs this gesture
 }
 $('splash').addEventListener('pointerdown', startApp);
@@ -130,6 +130,6 @@ for (const k of ['lights', 'blink', 'track']) $(k).onclick = () => settings.set(
 $('sound').onclick = () => { settings.set('sound', !cfg.sound); if (cfg.sound) engine.unlock(); };
 applyCfg();
 
-startGauge();
+startGauge(dash);
 setInterval(loop, LOOP_MS);
 window.__hybridxReady = true;   // read by the start watchdog in index.html

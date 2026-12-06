@@ -1,6 +1,6 @@
 // ---- Keyboard: arrows / WASD, Space = stop, Q / E = shift. Gamepad: left stick steer, RT gas, LT brake, LB / RB shift ----
 import { $, drive } from './state.js';
-import { render } from './input-touch.js';
+import { createPadReader } from './gamepad.js';
 import { gearbox } from './gearbox-dom.js';
 
 const kb = drive.hand('keys'), pad = drive.hand('pad');
@@ -14,39 +14,20 @@ function keyState(dir) {
     if (keys.has('up') || keys.has('down')) kb.pedal((keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0)); else kb.pedal(null);
   } else if (keys.has('left') || keys.has('right')) kb.wheel((keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0));
   else centre(kb);
-  render();
 }
 
-let padWasActive = false, padSteering = false;
-let padHeld = false;   // after a hard stop the pad must be let go before it drives again
-const padShift = { lb: false, rb: false };
+const padReader = createPadReader();
 // A hard stop clears the hands, but a polled trigger that is still pulled would report again 20 ms later.
-export const holdPad = () => { padHeld = true; };
-const release = () => { if (padWasActive) { centre(pad); pad.off(); render(); } padWasActive = padSteering = false; };
+export const holdPad = () => padReader.hold();
 // Polled from the main loop.
 export function pollGamepad() {
-  const gp = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
-  if (!gp) return release();
-  const dz = (v) => (Math.abs(v) < 0.08 ? 0 : v);
-  const steer = dz(gp.axes[0] ?? 0);
-  const throttle = (gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0);
-  const lb = !!gp.buttons[4]?.pressed, rb = !!gp.buttons[5]?.pressed;
-  const active = steer !== 0 || Math.abs(throttle) > 0.02;
-  if (!active) padHeld = false;
-  // A menu is open, or the pad is held after a stop: the pad does nothing (the stop already cleared it).
-  if (padHeld || document.querySelector('.overlay.open')) { padWasActive = padSteering = false; padShift.lb = lb; padShift.rb = rb; return; }
-  if (rb && !padShift.rb) gearbox.shift(+1, $('shiftUp'));
-  if (lb && !padShift.lb) gearbox.shift(-1, $('shiftDown'));
-  padShift.lb = lb; padShift.rb = rb;
-  // Letting go is a lift, not a hard stop: in realistic mode the car rolls out. The stick springs
-  // back to the centre by itself, so steer 0 is where the driver's hand is.
-  if (!active) return release();
-  // A centred stick lets go of the wheel, so tilt steering keeps working while the trigger is held.
-  if (steer !== 0) { pad.wheel(steer); padSteering = true; }
-  else if (padSteering) { centre(pad); padSteering = false; }
-  pad.pedal(throttle);
-  padWasActive = true;
-  render();
+  const gp = [...(navigator.getGamepads?.() ?? [])].find(Boolean) ?? null;
+  for (const a of padReader.read(gp, { blocked: !!document.querySelector('.overlay.open') })) {
+    if (a.type === 'shift') gearbox.shift(a.dir, $(a.dir > 0 ? 'shiftUp' : 'shiftDown'));
+    else if (a.type === 'centre') centre(pad);
+    else if (a.type === 'off') pad.off();
+    else pad[a.type](a.value);
+  }
 }
 
 export function initKeyboard(stop) {

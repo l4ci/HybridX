@@ -2,7 +2,7 @@
 import { cfg } from './settings.js';
 import { MIN_LAP_MS, START_FINISH } from './laps.js';
 import { RETRY_MS } from './car-session.js';
-import { WHEEL_TURN_DEG } from './input-touch.js';
+import { WHEEL_TURN_DEG } from './steer-model.js';
 import { GEAR_TOP } from '../sim.js';
 import { $ } from './state.js';
 
