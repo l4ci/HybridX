@@ -18,15 +18,20 @@ let wheelAngle = 0, wheelReturning = false, wheelHold = null;
 // Reads the values from the drive core; the core pushes new frames to the car itself. main.js draws it
 // after every report (drive 'controls'); the touch handlers call it only where the drawing depends on a
 // state the core does not know (the finger on the slider, the wheel angle).
+let drawn = '';
 export function render() {
   const { steer, pedal: thumb } = drive.frame();
   // While a finger holds the steering, the knob stays under it; otherwise derive it from the value.
   if (!steerFinger) steerPos = clamp1(offsetFromSteer(steer) / KNOB_TRAVEL);
-  $('throttleKnob').style.top = `${50 - thumb * 40}%`;
-  $('steerKnob').style.left = `${50 + steerPos * KNOB_TRAVEL * 100}%`;
   // Wheel mode: the wheel is turned by the finger (or derived from keyboard / gamepad steering).
   if (cfg.controls === 'wheel' && !steerFinger && !wheelReturning) wheelAngle = angleFromSteer(steer);
   const rot = cfg.controls === 'wheel' ? wheelAngle : steer * WHEEL_LOCK_DEG;
+  // Tilt reports about 60 times a second, mostly the same value: write the DOM only on a change.
+  const key = `${thumb}|${steerPos}|${rot}|${steer}`;
+  if (key === drawn) return;
+  drawn = key;
+  $('throttleKnob').style.top = `${50 - thumb * 40}%`;
+  $('steerKnob').style.left = `${50 + steerPos * KNOB_TRAVEL * 100}%`;
   $('wheelRot').setAttribute('transform', `rotate(${rot} 100 100)`);
   $('wheelMark').classList.toggle('straight', steer === 0);
   $('tiltDot').style.left = `${50 + steer * 46}%`;
