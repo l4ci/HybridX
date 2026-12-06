@@ -1,46 +1,30 @@
 // Diagnostics page for a one-session real-car test. See the "Diagnostics" section in README.md.
 // Reuses the car session (same auto-reconnect). Results and logs are kept in localStorage ('hybridx.diag').
 import { ASSIST_LEVELS, DEFAULT_ASSIST, LIGHT_HEAD, TRACK_RAIL, TRACK_FREE,
-         raw, batteryPctOf, tileName as protocolTileName, hex } from '../protocol.js';
+         raw, hex } from '../protocol.js';
 import { createCarSession } from './car-session.js';
 import { webBluetoothTransport } from './web-bluetooth.js';
 import { bindCarUi } from './car-ui.js';
+import { createDiagLog } from './diag-log.js';
+import { START_FINISH } from './laps.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'hybridx.diag';
-const BATT_EVERY_MS = 10_000;
-const RAW_KEEP = 30, TILE_KEEP = 500, BATT_KEEP = 2000, EVENT_KEEP = 500;
 const h2 = (n) => n.toString(16).padStart(2, '0');
+const isStartFinish = (k) => START_FINISH.has(parseInt(k, 16));
 const byteOf = (v) => v & 0xff;
 const sgn = (n) => (n > 0 ? `+${n}` : `${n}`);
 
 // ---- Persistent session data ----
-const fresh = () => ({ t0: Date.now(), device: null, notes: {}, events: [], tileLog: [], tilesSeen: {}, battLog: [], raw: [],
-                       used: { assist: {}, flags: {} }, total: 0 });
-function load() {
-  try {
-    const d = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') };
-    for (const k of ['events', 'tileLog', 'battLog', 'raw']) if (!Array.isArray(d[k])) d[k] = [];
-    for (const k of ['notes', 'tilesSeen']) if (!d[k] || typeof d[k] !== 'object') d[k] = {};
-    if (!d.used?.assist || !d.used?.flags) d.used = { assist: {}, flags: {} };
-    return d;
-  } catch { return fresh(); }
-}
-let D = load();
-let dirty = false;           // data changed, localStorage needs a write
+const log = createDiagLog({ storage: localStorage, now: Date.now });
 let uiDirty = true;          // data changed, the live view needs a redraw
-function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); dirty = false; } catch {} }
-const touch = () => { dirty = true; uiDirty = true; };
-const since = () => Date.now() - D.t0;
+const cmdHex = () => ({ assist: `0x${h2(cmd.assist)}`, flags: `0x${h2(cmd.flags)}` });
 
 // ---- Command state (the frame the heartbeat sends) ----
 const cmd = { thr: 0, s7: 0, s9: 0, assist: DEFAULT_ASSIST, flags: TRACK_RAIL | LIGHT_HEAD };
 const frame = () => raw.command({ throttleDelta: cmd.thr, steer7: cmd.s7, steer9: cmd.s9, assist: cmd.assist, flags: cmd.flags });
 // The report lists the assist and flag values that went to the car: note them whenever a new frame goes out.
-function noteUsed() {
-  const a = `0x${h2(cmd.assist)}`, f = `0x${h2(cmd.flags)}`;
-  if (!D.used.assist[a] || !D.used.flags[f]) { D.used.assist[a] = true; D.used.flags[f] = true; dirty = true; }
-}
+function noteUsed() { const c = cmdHex(); log.used(c.assist, c.flags); }
 const session = createCarSession({ transport: webBluetoothTransport(navigator.bluetooth), getPacket: frame });
 
 const FLAG_BOXES = [...document.querySelectorAll('[data-flag]')];
@@ -102,8 +86,8 @@ function assistHexVisible() { $('assistHex').hidden = assistSel.value !== 'custo
 // ---- Safety: throttle back to 0 ----
 function zero() { endPause(); setCmd({ thr: 0 }); }
 $('stop').onclick = zero;
-document.addEventListener('visibilitychange', () => { if (document.hidden) { zero(); save(); } });
-addEventListener('pagehide', () => { zero(); save(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { zero(); log.save(); } });
+addEventListener('pagehide', () => { zero(); log.save(); });
 
 // ---- Manual controls ----
 $('thr').oninput = sync;
@@ -116,12 +100,9 @@ for (const b of FLAG_BOXES) b.onchange = sync;
 
 // ---- Event log (one line per button press in a guided test) ----
 function record(test, label, extra = {}) {
-  const ev = { t: since(), test, label, ...extra, cmd: { thr: cmd.thr, s7: cmd.s7, s9: cmd.s9, assist: `0x${h2(cmd.assist)}`, flags: `0x${h2(cmd.flags)}` },
-               tile: tileCode === null ? null : `0x${h2(tileCode)}`, battRaw: battRaw };
-  D.events.push(ev);
-  if (D.events.length > EVENT_KEEP) D.events.shift();
-  touch(); save();
-  const n = D.events.filter((e) => e.test === test).length;
+  const ev = log.record(test, label, { ...extra, cmd: { thr: cmd.thr, s7: cmd.s7, s9: cmd.s9, ...cmdHex() } });
+  uiDirty = true;
+  const n = log.data.events.filter((e) => e.test === test).length;
   showRec(test, `recorded "${label}" at +${ev.t} ms (${n} for this test)`);
 }
 const showRec = (test, text) => { const el = document.querySelector(`[data-rec="${test}"]`); if (el) el.textContent = text; };
@@ -190,67 +171,46 @@ for (const b of document.querySelectorAll('[data-b79]')) b.onclick = () => recor
 $('b79Reset').onclick = () => setCmd({ s7: 0, s9: 0, thr: 0 });
 
 // ---- Guided test 4 and 5 buttons ----
-$('tileMark').onclick = () => record('tile', 'start/finish mark', { tileCode: tileCode === null ? null : `0x${h2(tileCode)}`, tileName: tileCode === null ? null : tileName(tileCode) });
-$('battFull').onclick = () => (battRaw === null ? showRec('battery', 'no battery value yet') : record('battery', 'charged (full)', { raw: battRaw, pct: batteryPctOf(battRaw) }));
-$('battEmpty').onclick = () => (battRaw === null ? showRec('battery', 'no battery value yet') : record('battery', 'stopped from empty', { raw: battRaw, pct: batteryPctOf(battRaw) }));
+$('tileMark').onclick = () => record('tile', 'start/finish mark', lastT ? { tileCode: tileCode(lastT), tileName: tileText(lastT) } : { tileCode: null, tileName: null });
+const battMark = (label) => (lastT ? record('battery', label, { raw: lastT.batteryRaw, pct: lastT.batteryPct }) : showRec('battery', 'no battery value yet'));
+$('battFull').onclick = () => battMark('charged (full)');
+$('battEmpty').onclick = () => battMark('stopped from empty');
 
 // ---- Notes ----
 for (const el of document.querySelectorAll('[data-note]')) {
-  el.value = D.notes[el.dataset.note] ?? '';
-  el.oninput = () => { D.notes[el.dataset.note] = el.value; save(); };
+  el.value = log.data.notes[el.dataset.note] ?? '';
+  el.oninput = () => log.note(el.dataset.note, el.value);
 }
 
 // ---- Telemetry ----
-let tileCode = null;          // raw byte 12 of the newest notification (0xff = no tile)
-let battRaw = null;
-let lastRaw = null, prevRaw = null;
-const tileName = (c) => (c === 0xff ? 'none' : protocolTileName(c));
-const tileLabel = (c) => `0x${h2(c)} ${tileName(c)}`;
+let lastT = null, prevRaw = null;   // newest decoded notification, and the bytes before it
+const tileCode = (t) => `0x${h2(t.tile ?? 0xff)}`;     // 0xff = no tile
+const tileText = (t) => t.tileName ?? 'none';
 
-session.on('raw', (b) => {
-  if (b.length < 13) return;
-  prevRaw = lastRaw; lastRaw = b;
-  const t = since();
-  D.total++;
-  D.raw.push({ t, hex: hex(b) });
-  if (D.raw.length > RAW_KEEP) D.raw.shift();
-  battRaw = b[10];
-  const last = D.battLog.at(-1);
-  if (!last || t - last.t >= BATT_EVERY_MS) { D.battLog.push({ t, raw: battRaw }); if (D.battLog.length > BATT_KEEP) D.battLog.shift(); }
-  if (b[12] !== tileCode) {
-    tileCode = b[12];
-    D.tileLog.push({ t, code: `0x${h2(tileCode)}`, name: tileName(tileCode) });
-    if (D.tileLog.length > TILE_KEEP) D.tileLog.shift();
-    const k = `0x${h2(tileCode)}`;
-    D.tilesSeen[k] = { name: tileName(tileCode), count: (D.tilesSeen[k]?.count ?? 0) + 1 };
-  }
-  touch();
+session.on('telemetry', (t) => {
+  if (!log.ingest(t)) return;
+  prevRaw = lastT?.raw ?? null; lastT = t;
+  uiDirty = true;
 });
-
-function battSummary() {
-  const v = D.battLog.map((e) => e.raw);
-  if (!v.length) return null;
-  const min = Math.min(...v), max = Math.max(...v);
-  return { samples: v.length, first: v[0], last: v.at(-1), min, max, lastPct: batteryPctOf(v.at(-1)) };
-}
 
 // ---- Render (at most every 100 ms) ----
 function render() {
   if (!uiDirty) return;
   uiDirty = false;
-  if (lastRaw) {
-    $('rawHex').innerHTML = Array.from(lastRaw, (v, i) => `<span class="${!prevRaw || prevRaw[i] !== v ? 'chg' : ''}">${h2(v)}</span>`).join(' ');
-    $('battRaw').textContent = lastRaw[10];
-    $('battPct').textContent = `${batteryPctOf(lastRaw[10])}%`;
-    $('counter').textContent = lastRaw[9];
-    const tn = tileLabel(lastRaw[12]);
+  if (lastT) {
+    $('rawHex').innerHTML = Array.from(lastT.raw, (v, i) => `<span class="${!prevRaw || prevRaw[i] !== v ? 'chg' : ''}">${h2(v)}</span>`).join(' ');
+    $('battRaw').textContent = lastT.batteryRaw;
+    $('battPct').textContent = `${lastT.batteryPct}%`;
+    $('counter').textContent = lastT.counter;
+    const tn = `${tileCode(lastT)} ${tileText(lastT)}`;
     $('tileNow').textContent = tn; $('tileNow2').textContent = tn;
   }
+  const D = log.data;
   $('rawList').textContent = D.raw.slice().reverse().map((e) => `+${e.t} ${e.hex}`).join('\n');
   $('tileLog').textContent = D.tileLog.slice(-60).reverse().map((e) => `+${e.t} ms  ${e.code} ${e.name}`).join('\n');
   $('tilesSeen').innerHTML = Object.entries(D.tilesSeen).sort().map(([k, v]) =>
-    `<span class="chip seen${k === '0x01' ? ' sf' : ''}${tileCode !== null && k === `0x${h2(tileCode)}` ? ' cur' : ''}" data-code="${k}">${k} ${v.name} x${v.count}</span>`).join('');
-  const s = battSummary();
+    `<span class="chip seen${isStartFinish(k) ? ' sf' : ''}${lastT && k === tileCode(lastT) ? ' cur' : ''}" data-code="${k}">${k} ${v.name} x${v.count}</span>`).join('');
+  const s = log.summary();
   const txt = s ? `first ${s.first} · last ${s.last} (${s.lastPct}%) · min ${s.min} · max ${s.max} · ${s.samples} samples` : 'no samples yet';
   $('battSum').textContent = txt; $('battSum2').textContent = txt;
   $('battLog').textContent = D.battLog.slice(-60).reverse().map((e) => `+${e.t} ms  raw ${e.raw}`).join('\n');
@@ -260,7 +220,7 @@ setInterval(() => {
   if (session.paused && pauseStart !== null) $('hbState').textContent = `NOT sending: ${Math.max(0, pauseSeconds - (performance.now() - pauseStart) / 1000).toFixed(1)} s left`;
   else $('hbState').textContent = pauseStart === null ? 'sending' : 'sending again';
 }, 100);
-setInterval(() => { if (dirty) save(); }, 1000);
+setInterval(log.flush, 1000);
 
 // ---- Link ----
 bindCarUi({
@@ -270,27 +230,11 @@ bindCarUi({
 // Also on a reconnect: a fresh link starts at throttle 0.
 session.on('state', ({ state, name }) => {
   if (state !== 'connected') return;
-  D.device = name ?? D.device; setCmd({ thr: 0 }); noteUsed(); touch();
+  log.setDevice(name); setCmd({ thr: 0 }); noteUsed(); uiDirty = true;
 });
 
 // ---- Report ----
-function buildReport() {
-  return {
-    generated: new Date().toISOString(),
-    userAgent: navigator.userAgent,
-    device: D.device,
-    sessionStartedAt: new Date(D.t0).toISOString(),
-    sessionMs: since(),
-    notificationsReceived: D.total,
-    notes: D.notes,
-    events: D.events,
-    tilesSeen: D.tilesSeen,
-    tileLog: D.tileLog,
-    battery: { summary: battSummary(), scaleGuess: raw.BATTERY, log: D.battLog },
-    lastRawNotifications: D.raw,
-    commandsUsed: { assist: Object.keys(D.used.assist), flags: Object.keys(D.used.flags), lastFrame: hex(frame()) },
-  };
-}
+const buildReport = () => log.report({ userAgent: navigator.userAgent, lastFrame: hex(frame()) });
 $('copy').onclick = async () => {
   const text = JSON.stringify(buildReport(), null, 2);
   const ta = $('reportText');
@@ -311,15 +255,14 @@ $('clear').onclick = () => {
     return;
   }
   clearTimeout(clearTimer); clearTimer = null; $('clear').textContent = 'Clear all';
-  const device = D.device;
-  D = fresh(); D.device = device;
+  log.clear();
   for (const el of document.querySelectorAll('[data-note]')) el.value = '';
   for (const el of document.querySelectorAll('[data-rec]')) el.textContent = '';
   $('reportText').hidden = true; $('copyState').textContent = 'cleared';
-  lastRaw = prevRaw = null; tileCode = null; battRaw = null;
+  lastT = prevRaw = null;
   $('rawHex').textContent = 'no data yet';
-  touch(); save();
+  uiDirty = true;
 };
 
 setCmd({});
-if (D.raw.length) { const b = D.raw.at(-1); /* show where the last session ended */ $('rawHex').textContent = b.hex; }
+if (log.data.raw.length) { const b = log.data.raw.at(-1); /* show where the last session ended */ $('rawHex').textContent = b.hex; }

@@ -11,7 +11,7 @@ function mk(carOpts = {}) {
   const box = { value: 0, calls: 0 };
   const session = createCarSession({ transport: car.transport, clock, getPacket: () => { box.calls++; return new Uint8Array([box.value]); } });
   const log = [];
-  for (const e of ['state', 'telemetry', 'raw', 'lost', 'restored', 'closed', 'error', 'writeFailed', 'rate']) session.on(e, (x) => log.push([e, x]));
+  for (const e of ['state', 'telemetry', 'lost', 'restored', 'closed', 'error', 'writeFailed', 'rate']) session.on(e, (x) => log.push([e, x]));
   const count = (e) => log.filter(([n]) => n === e).length;
   return { clock, car, session, box, log, count };
 }
@@ -66,7 +66,7 @@ const frame = (batt = 150, tile = 3) => { const b = new Uint8Array(20); b[10] = 
 { const { clock, car, session, count } = mk();
   await session.connect(); car.emit(frame()); assert.equal(count('telemetry'), 1);
   car.dropLink(); await clock.advance(500); assert.equal(session.state, 'connected');
-  car.emit(frame(100, 5)); assert.equal(count('telemetry'), 2); assert.equal(count('raw'), 2);
+  car.emit(frame(100, 5)); assert.equal(count('telemetry'), 2);
   assert.equal(car.stats().dataFns, 1);
   await session.disconnect(); assert.equal(car.stats().dataFns, 0, 'detached when the link is gone');
   await session.connect(); car.emit(frame()); assert.equal(count('telemetry'), 3); assert.equal(car.stats().dataFns, 1); }
@@ -76,7 +76,7 @@ const frame = (batt = 150, tile = 3) => { const b = new Uint8Array(20); b[10] = 
   await session.connect(); car.emit(frame(150, 3));
   const t = log.find(([e]) => e === 'telemetry')[1];
   assert.equal(t.tile, 3); assert.equal(t.batteryRaw, 150);
-  assert.equal(log.find(([e]) => e === 'raw')[1][10], 150); }
+  assert.equal(t.raw[10], 150); }
 
 // The heartbeat: one packet every 45 ms while connected, nothing before.
 { const { clock, car, session } = mk();

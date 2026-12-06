@@ -58,7 +58,6 @@ export function createCarSession({ transport, clock = realClock, getPacket, retr
 
   function onData(bytes) {
     recv++;
-    emit('raw', bytes);
     emit('telemetry', describe(bytes));
   }
 
