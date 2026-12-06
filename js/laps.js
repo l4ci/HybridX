@@ -1,7 +1,8 @@
 // Lap timer logic. Pure: no DOM, no clock; the caller passes the time in ms.
 // A lap counts when the car's track sensor goes from any other piece onto a start/finish piece.
-// Both codes below are community guesses, not verified on a real track.
-export const START_FINISH = new Set([0x01, 0x0a]);
+// 0x01 is the start/finish piece (checked on a real track, 2026-12). 0x0a, a community guess, showed up
+// elsewhere on the track in that test, so it does not count.
+export const START_FINISH = new Set([0x01]);
 export const MIN_LAP_MS = 3000;   // debounce: a second "crossing" this soon after a counted one is noise
 
 export const createLaps = () => ({

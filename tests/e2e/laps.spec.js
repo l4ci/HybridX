@@ -28,10 +28,6 @@ test.describe('lap timer', () => {
     await expect(txt(p, 'lapLast')).not.toHaveText(DASH);
     expect(await txt(p, 'lapBest').textContent()).toBe(await txt(p, 'lapLast').textContent());
 
-    await p.waitForTimeout(3100);
-    await pushTile(p, null); await pushTile(p, 0x0a);                        // the other code counts too
-    await expect(txt(p, 'lapNo')).toHaveText('LAP 3');
-
     await p.click('#laps');                                                  // tap = reset
     await expect(txt(p, 'lapNo')).toHaveText('LAP –');
     for (const id of ['lapNow', 'lapLast', 'lapBest']) await expect(txt(p, id)).toHaveText(DASH);

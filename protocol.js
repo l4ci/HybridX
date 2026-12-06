@@ -16,15 +16,15 @@ export const LIGHT_BLINK = 0x04;
 export const TRACK_RAIL = 0x20;  // read the plastic track codes, car keeps itself in lane
 export const TRACK_FREE = 0x80;  // no track (free driving / printed patterns)
 
-// Byte 10: driving assist. 0x60 is what the official app sent in the capture; the four levels
-// come from a second community source and their effect on the car is not yet measured.
-export const DEFAULT_ASSIST = 0x60;
+// Byte 10: driving assist. Measured on a real car (2026-12): 0x22 keeps the car in its lane even when
+// fast; 0x42 and 0x52 assist less; 0x62 and 0x60 (what the official app sent in the capture) barely do anything.
+export const DEFAULT_ASSIST = 0x22;
 export const ASSIST_LEVELS = [
-  { label: 'Default', value: DEFAULT_ASSIST },
   { label: 'High', value: 0x22 },
   { label: 'Medium', value: 0x42 },
   { label: 'Low', value: 0x52 },
   { label: 'Off', value: 0x62 },
+  { label: 'Official app (about off)', value: 0x60 },
 ];
 
 // Throttle byte = 0xDF + delta (mod 256). Forward range is wide; reverse beyond
@@ -80,7 +80,7 @@ export const batteryPctOf = (rawByte) =>
 export const TILE_NAMES = {
   0x01: 'Start/finish', 0x02: 'Straight', 0x03: 'Left curve', 0x04: 'Right curve',
   0x05: 'Hairpin left', 0x06: 'Hairpin right', 0x07: 'Pit lane / long straight',
-  0x08: 'Big curve left', 0x09: 'Big curve right', 0x0a: 'Narrow / start-finish',
+  0x08: 'Big curve left', 0x09: 'Big curve right', 0x0a: 'Narrow',
   0x0b: 'Small curve left', 0x0c: 'Small curve right',
 };
 // One text for every tile code, known or not.
@@ -93,7 +93,7 @@ export function describe(bytes) {
   return {
     batteryRaw: b[10],
     batteryPct: batteryPctOf(b[10]),
-    counter: b[11],
+    counter: b[9],                 // increments with every notification (byte 11 stays constant)
     tile,
     tileName: tile === null ? null : tileName(tile),
     speedFeedback: b[14], // unverified (0xDF = neutral, per one source)

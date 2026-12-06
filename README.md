@@ -28,7 +28,7 @@ Close the official Carrera app before you connect, because a car accepts only on
 
 In arcade mode, the gas position sets the speed directly. Let go and the car stops, and the steering centres itself.
 
-Realistic mode turns the gas into a pedal for a small drivetrain simulation with 5 gears, a rev limiter, a torque curve, drag and engine braking. The physics are to scale: the cars are 1:50 models with a top speed of about 1.8 m/s, which is about 324 km/h at scale, so the simulation uses the forces of a real GT3 car (0-100 km/h in about 3 s, braking at about 1.3 g). The Realism setting can switch to Boosted ×2, where everything happens twice as fast, which suits a small track better. Lift off and the car rolls out. The brake gets stronger the further you pull, and holding it at a standstill puts the car in reverse. The steering stays where you leave it, like a real wheel.
+Realistic mode turns the gas into a pedal for a small drivetrain simulation with 5 gears, a rev limiter, a torque curve, drag and engine braking. The physics are to scale: the cars are 1:50 models with a top speed of about 1.8 m/s, which is about 324 km/h at scale, so the simulation uses the forces of a real GT3 car (0-100 km/h in about 3 s, braking at about 1.3 g). The Realism setting can switch to Boosted ×2, where everything happens twice as fast, which suits a small track better. Lift off and the car rolls out. The brake gets stronger the further you pull, and holding it at a standstill puts the car in reverse. With Track off, the steering stays where you leave it, like a real wheel. With Track on, it centres when you let go, because a held steering value works against the car's lane assist.
 
 ### Gearbox
 
@@ -84,9 +84,11 @@ The protocol comes from community reverse engineering of the Bluetooth traffic. 
 - steer = signed delta (−127…127); positive is right.
 - flags (byte 14): `0x01` brake light, `0x02` headlights, `0x04` blinker, `0x20` track mode, `0x80` free mode.
 - crc8: polynomial `0x31`, init `0xFF`, over bytes 0–18.
-- Notifications: byte 10 battery (raw), byte 11 counter, byte 12 track tile (`0xFF` = none).
+- Byte 7 is the steering the car uses. Byte 9 alone has no effect; HybridX sends the same value in both.
+- Assist (byte 10): `0x22` keeps the car in its lane even at speed, `0x42` and `0x52` help less, and `0x62` does nothing. `0x60`, the value from the official app capture, helps about as little as `0x62`. HybridX uses `0x22` by default.
+- Notifications: byte 9 counter, byte 10 battery (raw), byte 12 track tile (`0xFF` = none, `0x01` = start/finish). Byte 2 echoes the steering byte.
 
-Still unverified on a real car: what the assist levels do, the battery scale, and the start/finish tile codes the lap timer uses.
+Checked on a real car: the assist levels, the steering byte and the start/finish code. Still open: the battery scale and how long the car keeps driving when commands stop.
 
 ## Project layout
 

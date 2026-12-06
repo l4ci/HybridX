@@ -103,6 +103,10 @@ test('heartbeat pause sends nothing for N seconds, then resumes', async ({ diag:
   const big = Math.max(...gaps);
   expect(big).toBeGreaterThan(900);
   expect(big).toBeLessThan(2000);
+  // The last frame before the silence still drives: the car must stop from the missing heartbeat,
+  // not from a throttle-0 frame sent just before the pause (that made the first real-car run useless).
+  const beforeGap = await p.evaluate((i) => window.__w[i].b[6], gaps.indexOf(big));
+  expect(beforeGap).toBe(0xdf + 20);
   expect((await lastWrite(p)).b[6]).toBe(0xdf);         // resumes at throttle 0: no surprise restart
   await p.click('#hbStoppedNow');
   const ev = await p.evaluate(() => JSON.parse(localStorage.getItem('hybridx.diag')).events.at(-1));
@@ -181,7 +185,7 @@ test('copy report builds JSON with notes and logs', async ({ diag: p }) => {
   expect(r.battery.summary.first).toBe(150);
   expect(r.lastRawNotifications.length).toBeGreaterThan(0);
   expect(r.events.map((e) => e.label)).toEqual(expect.arrayContaining(['car stopped', 'stopped from empty']));
-  expect(r.commandsUsed.assist).toContain('0x60');
+  expect(r.commandsUsed.assist).toContain('0x22');
   expect(r.commandsUsed.flags).toContain('0x22');
 });
 

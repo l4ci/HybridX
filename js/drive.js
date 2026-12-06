@@ -4,6 +4,10 @@
 import { drive as encode, stepOf } from '../protocol.js';
 import { createSim, step as simStep, reset as simReset, rpmOf, GEAR_TOP, NEUTRAL, REVERSE_GEAR } from '../sim.js';
 
+// Realistic mode keeps the steering where the thumb left it, like a real wheel. Not with Track mode on:
+// there the car's lane assist steers, and any held steer value fights it (real-car test 2026-12).
+export const steeringHolds = (cfg) => cfg.mode === 'real' && !cfg.track;
+
 export function createDrive({ cfg, sim = createSim(), now = () => performance.now() }) {
   const hands = new Map();          // name -> { priority, p, w, at, hand }
   let seq = 0;                      // newest-wins counter for equal priorities
@@ -31,10 +35,10 @@ export function createDrive({ cfg, sim = createSim(), now = () => performance.no
   const thumbPedal = () => winner('p') ?? 0;
   const pedal = () => (gasLock ? 0 : thumbPedal());
 
-  // Realistic: steering stays where the thumb left it. Arcade: it centres.
+  // Steering holds or centres on release, see steeringHolds.
   function resolve() {
     const w = winner('w');
-    steer = w ?? (real() ? steer : 0);
+    steer = w ?? (steeringHolds(cfg) ? steer : 0);
   }
 
   // Brake light: arcade = no gas; realistic = braking or standing still. Engine off: all lights off.

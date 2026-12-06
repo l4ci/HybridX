@@ -18,16 +18,23 @@ const brakeLight = (f) => (f.bytes[14] & LIGHT_BRAKE) !== 0;
 // Get a realistic car up to speed with the gas, then hand back the drive with the thumb still down.
 const rolling = (d, hand, secs = 3) => { hand.pedal(1); for (let i = 0; i < secs * 50; i++) d.tick(0.02); return d.frame().out; };
 
-// Realistic: the steering stays where the thumb left it. Arcade: it centres.
-{ const d = mk(REAL), h = d.hand('touch'); h.wheel(0.6); h.wheel(null); assert.equal(d.tick(0.02).steer, 0.6);
+// Realistic with Track off: the steering stays where the thumb left it. Arcade: it centres.
+{ const d = mk({ ...REAL, track: false }), h = d.hand('touch'); h.wheel(0.6); h.wheel(null); assert.equal(d.tick(0.02).steer, 0.6);
   const a = mk(ARCADE), g = a.hand('touch'); g.wheel(0.6); assert.equal(a.tick(0.02).steer, 0.6); g.wheel(null); assert.equal(a.tick(0.02).steer, 0);
   assert.equal(steerByte(a.frame()), 0); assert.equal(steerByte(d.frame()), Math.round(0.6 * 127)); }
+
+// Realistic with Track on: the steering centres on release, because any held steer value fights the
+// car's lane assist (real-car test). Switching Track on while a steer is held centres it too.
+{ const d = mk(REAL), h = d.hand('touch'); h.wheel(0.6); h.wheel(null); assert.equal(d.tick(0.02).steer, 0);
+  const f = mk({ ...REAL, track: false }), g = f.hand('touch'); g.wheel(0.5); g.wheel(null);
+  assert.equal(f.tick(0.02).steer, 0.5); f.setCfg(REAL); assert.equal(f.tick(0.02).steer, 0); }
 
 // Keyboard key-up centres, also in realistic mode: arrow keys are full lock or nothing.
 { const d = mk(REAL), kb = d.hand('keys'); kb.wheel(1); assert.equal(d.tick(0.02).steer, 1);
   kb.wheel(0); kb.wheel(null);                                     // what the keyboard adapter does on key-up
   assert.equal(d.tick(0.02).steer, 0);
-  // The released keyboard no longer blocks another hand that lets go: touch holds its steering.
+  // The released keyboard no longer blocks another hand that lets go: touch holds its steering (Track off).
+  d.setCfg({ ...REAL, track: false });
   const t = d.hand('touch'); t.wheel(0.4); t.wheel(null); assert.equal(d.tick(0.02).steer, 0.4); }
 
 // Gamepad release is a lift, not a hard stop: the car rolls out (regression, 6843cca).

@@ -155,7 +155,7 @@ for (const b of document.querySelectorAll('[data-pause]')) b.onclick = () => {
   const n = +b.dataset.pause;
   if (session.state !== 'connected') return showRec('hb', 'not connected');
   if (cmd.thr <= 0) return showRec('hb', 'press Drive first: the car must be moving');
-  endPause();
+  clearTimeout(pauseTimer);              // a pause already running is extended; the drive command stays as it is
   pauseStart = performance.now(); pauseSeconds = n;
   session.pause();
   pauseTimer = setTimeout(endPause, n * 1000);
@@ -242,14 +242,14 @@ function render() {
     $('rawHex').innerHTML = Array.from(lastRaw, (v, i) => `<span class="${!prevRaw || prevRaw[i] !== v ? 'chg' : ''}">${h2(v)}</span>`).join(' ');
     $('battRaw').textContent = lastRaw[10];
     $('battPct').textContent = `${batteryPctOf(lastRaw[10])}%`;
-    $('counter').textContent = lastRaw[11];
+    $('counter').textContent = lastRaw[9];
     const tn = tileLabel(lastRaw[12]);
     $('tileNow').textContent = tn; $('tileNow2').textContent = tn;
   }
   $('rawList').textContent = D.raw.slice().reverse().map((e) => `+${e.t} ${e.hex}`).join('\n');
   $('tileLog').textContent = D.tileLog.slice(-60).reverse().map((e) => `+${e.t} ms  ${e.code} ${e.name}`).join('\n');
   $('tilesSeen').innerHTML = Object.entries(D.tilesSeen).sort().map(([k, v]) =>
-    `<span class="chip seen${k === '0x01' || k === '0x0a' ? ' sf' : ''}${tileCode !== null && k === `0x${h2(tileCode)}` ? ' cur' : ''}" data-code="${k}">${k} ${v.name} x${v.count}</span>`).join('');
+    `<span class="chip seen${k === '0x01' ? ' sf' : ''}${tileCode !== null && k === `0x${h2(tileCode)}` ? ' cur' : ''}" data-code="${k}">${k} ${v.name} x${v.count}</span>`).join('');
   const s = battSummary();
   const txt = s ? `first ${s.first} · last ${s.last} (${s.lastPct}%) · min ${s.min} · max ${s.max} · ${s.samples} samples` : 'no samples yet';
   $('battSum').textContent = txt; $('battSum2').textContent = txt;

@@ -2,6 +2,7 @@
 // reuses the pedals: the gas pedal moves into the right zone, see applyCfg in main.js.)
 import { cfg } from './settings.js';
 import { $, drive } from './state.js';
+import { steeringHolds } from './drive.js';
 import { gearbox } from './gearbox-dom.js';
 
 // One hand for every touch control. What a release means (steering holds or centres) is the drive core's call;
@@ -115,7 +116,7 @@ function wheelZone() {
     if (!wheelHold || e.pointerId !== wheelHold.id) return;
     wheelHold = null; steerFinger = false;
     // Arcade: the wheel turns back by itself and reports on the way. Realistic: the wheel stays put.
-    wheelReturning = cfg.mode !== 'real';
+    wheelReturning = !steeringHolds(cfg);
     if (!wheelReturning) touch.wheel(null);
     zone.classList.remove('active');
   };

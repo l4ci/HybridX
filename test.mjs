@@ -15,7 +15,7 @@ assert.equal(crc8(idle.map((v, i) => (i === 14 ? 0x80 : v))), 0xa4);
 assert.equal(crc8(idle.map((v, i) => (i === 14 ? 0x83 : v))), 0xe0);
 
 // Our builder reproduces the captured idle frame byte for byte.
-assert.deepEqual(Array.from(drive({ ...bits(TRACK_FREE | LIGHT_HEAD) }).bytes), [...idle, 0x33]);
+assert.deepEqual(Array.from(drive({ ...bits(TRACK_FREE | LIGHT_HEAD), assist: 0x60 }).bytes), [...idle, 0x33]);
 
 // Throttle/steer encoding.
 const full = drive({ steer: 1, throttle: 1 }).bytes;
@@ -103,3 +103,8 @@ assert.equal(batteryPctOf(155), 100);
 assert.equal(batteryPctOf(255), 100);
 
 console.log('all protocol tests passed');
+
+// Notifications: the counter is byte 9 (byte 11 stays constant). Captured from a real car.
+{ const n = describe([0xaf, 0x01, 0x9c, 0, 0, 0, 0, 0, 0, 0x1b, 0x92, 0xa0, 0x04, 0, 0xdf, 0, 0, 0, 0x47]);
+  assert.equal(n.counter, 0x1b); assert.equal(n.batteryRaw, 0x92); assert.equal(n.tile, 0x04); }
+assert.equal(DEFAULT_ASSIST, 0x22);   // High: the level that keeps the car in its lane (real-car test)

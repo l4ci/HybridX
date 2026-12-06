@@ -85,20 +85,23 @@ test.describe('swipe shifter', () => {
   });
 
   test.describe('settings migration (stored settings without ver)', () => {
-    test.use({ settings: { mode: 'real', gearbox: 'manual', shifter: 'paddles' }, rawSettings: true });
+    test.use({ settings: { mode: 'real', gearbox: 'manual', shifter: 'paddles', assist: 0x60 }, rawSettings: true });
 
-    test('an old save is moved to the swipe shifter once and stamped ver 2', async ({ app: p }) => {
+    test('an old save gets the swipe shifter and the High assist once and is stamped ver 3', async ({ app: p }) => {
       expect(await p.$eval('#shifter', (e) => e.value)).toBe('swipe');
       expect(await p.$eval('#shiftUp', (e) => getComputedStyle(e).display)).toBe('none');
       const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('hybridx.settings')));
-      expect(saved.ver).toBe(2);
+      expect(saved.ver).toBe(3);
       expect(saved.shifter).toBe('swipe');
+      expect(saved.assist).toBe(0x22);                             // the old default 0x60 barely assists
+      expect(await p.$eval('#assist', (e) => e.value)).toBe(String(0x22));
 
       // the migration is one-time: a later user choice of paddles sticks across a reload
-      await configure(p, { shifter: 'paddles' });
+      await configure(p, { shifter: 'paddles', assist: String(0x60) });
       await p.reload();
       await p.click('#splash');
       expect(await p.$eval('#shifter', (e) => e.value)).toBe('paddles');
+      expect(await p.$eval('#assist', (e) => e.value)).toBe(String(0x60));
     });
   });
 });

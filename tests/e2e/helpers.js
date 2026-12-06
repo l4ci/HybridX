@@ -63,15 +63,15 @@ export const FAKE_BLUETOOTH = `
 
 // Seed localStorage 'hybridx.settings' once per context (survives reloads inside the
 // same page only if the app saves it back, so we guard with a sessionStorage flag).
-// ver:2 is included so the one-time swipe-shifter migration does not override the shifter.
-export function settingsScript(settings, { ver = 2 } = {}) {
+// ver:3 is included so the one-time migrations (swipe shifter, assist) do not override the seeded settings.
+export function settingsScript(settings, { ver = 3 } = {}) {
   const s = ver == null ? settings : { ver, ...settings };
   return `if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.setItem('hybridx.settings', ${JSON.stringify(JSON.stringify(s))}); }`;
 }
 
 // Fixture options:
 //   settings : object seeded into localStorage (default: clean storage, i.e. app defaults)
-//   rawSettings: if true, no ver:2 is added (migration test)
+//   rawSettings: if true, no ver is added (migration test)
 //   fakeBle  : install the fake navigator.bluetooth (default true)
 export const test = base.extend({
   settings: [null, { option: true }],
@@ -80,7 +80,7 @@ export const test = base.extend({
   errors: async ({}, use) => { const e = []; await use(e); },
   app: async ({ context, page, settings, rawSettings, fakeBle, errors }, use) => {
     if (fakeBle) await context.addInitScript(FAKE_BLUETOOTH);
-    if (settings) await context.addInitScript(settingsScript(settings, { ver: rawSettings ? null : 2 }));
+    if (settings) await context.addInitScript(settingsScript(settings, { ver: rawSettings ? null : 3 }));
     else await context.addInitScript(`if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded','1'); localStorage.clear(); }`);
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');

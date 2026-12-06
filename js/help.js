@@ -12,7 +12,7 @@ const HELP = {
     : `<p><b>Left thumb:</b> slide up for gas, down to brake.</p>
        <p><b>Right thumb:</b> slide left / right to steer. The <b>green band</b> in the middle is straight ahead; the marker on the wheel turns green there. Let go and the wheels go straight.</p>`)
     + `${cfg.mode === 'real'
-      ? `<p><b>Realistic mode:</b> lift off and the car rolls out. The steering stays where you leave it. ${
+      ? `<p><b>Realistic mode:</b> lift off and the car rolls out. ${cfg.track ? "With Track on, the steering centres when you let go, so the lane assist can steer." : "The steering stays where you leave it."} ${
           cfg.gearbox !== 'manual' ? 'Hold the brake at standstill to engage reverse (R).'
           : cfg.shifter === 'stick' ? 'Shift with the H-pattern stick (R at standstill).'
           : cfg.shifter === 'swipe' ? 'Shift with a quick sideways flick of the gas thumb: right = up, left = down. Hold the brake at standstill for reverse.'
@@ -20,7 +20,7 @@ const HELP = {
        <p><b>Engine</b> button: off = no drive, no lights, no sound. Switching tabs or opening the settings stops the car.</p>
        ${matchMedia('(pointer: fine)').matches ? '<p>Keyboard: arrows / WASD, Space = stop, Q / E = shift. Gamepad: stick steers, RT gas, LT brake, LB / RB shift.</p>' : ''}`],
   mode: () => ['Mode', `<p><b>Arcade:</b> the gas control is the speed. Let go and the car stops and the steering centres.</p>
-    <p><b>Realistic:</b> the gas control is a pedal. The car accelerates through 5 gears, rolls out when you lift off, and brakes when you pull down. The steering stays where you leave it.</p>`],
+    <p><b>Realistic:</b> the gas control is a pedal. The car accelerates through 5 gears, rolls out when you lift off, and brakes when you pull down. With Track off, the steering stays where you leave it; with Track on it centres, so the lane assist can steer.</p>`],
   realism: () => ['Realism', `<p><b>Scale 1:50:</b> the car speeds up and slows down like a real GT3 race car at the gauge speed: 0-100 km/h in about 3 s, 0-200 in about 9 s, a full stop from 250 km/h in about 5 s. On a small track you seldom see top speed, as on a short real circuit.</p>
     <p><b>Boosted ×2:</b> everything happens twice as fast (0-100 km/h in about 1.6 s). Same top speed. More fun on a small track.</p>`],
   gearbox: () => ['Gearbox', `<p><b>Manual:</b> shift with paddles, an H-pattern stick or a swipe on the gas (see Shifter). Shift up before the rev ring turns red. A gear that would over-rev the engine is refused and the gear flashes red.</p>
@@ -40,13 +40,13 @@ const HELP = {
   topSpeed: () => ['Top speed', `<p>The app does not measure the real speed. The gauge shows a <b>scale speed</b>: full throttle equals this value. Pick what feels right for your car.</p>`],
   car: () => ['Car', `<p><b>Lights:</b> headlights. <b>Blink:</b> flashing headlights.</p>
     <p><b>Track</b> (track assist): the car reads the codes in the Carrera track and keeps itself in its lane. Turn it off to drive freely, for example on the floor.</p>`],
-  assist: () => ['Assist', `<p>An assist level that the app sends to the car. <b>Default</b> is what the official Carrera app sends.</p>
-    <p>The effect of High / Medium / Low / Off is <b>not yet known</b>. Try them and compare.</p>`],
+  assist: () => ['Assist', `<p>How strongly the car keeps itself in its lane on the Carrera track (Track on).</p>
+    <p><b>High</b> holds the lane even when fast. <b>Medium</b> often leaves the lane, <b>Low</b> only helps at very low speed, <b>Off</b> does nothing. <b>Official app</b> is the value the Carrera app sent in a capture; it helps about as little as Off.</p>`],
   telemetry: () => ['Telemetry', `<p>The last track piece the car's sensor read, and how many command packets per second go out (↑) and come back (↓).</p>
     <p>About 22 per second while standing is normal; more while driving.</p>`],
   laps: () => ['Lap timer', `<p>The strip above the gauge times your laps. The first time the car crosses the <b>start/finish</b> piece starts lap 1. Every later crossing ends a lap. Crossings less than 3 s apart are ignored.</p>
     <p><b>Tap the strip</b> to reset it. Laps stay across a reconnect. A new best lap flashes green.</p>
-    <p>The tile codes for start/finish (0x01 and 0x0a) are <b>not verified</b> on a real track. If no lap counts, check the tile name under Telemetry.</p>`],
+    <p>The start/finish piece reports tile code 0x01 (checked on a real track). If no lap counts, check the tile name under Telemetry.</p>`],
   reconnect: () => ['Reconnect', `<p>If the car drops the link, the app tries again by itself: after 0.5 s, 1 s, 2 s, then every 4 s. The status line shows <b>reconnecting</b>. Press <b>Cancel</b> to stop.</p>
     <p>The controls go to zero when the link drops. After a reconnect the gas stays off until you <b>lift your thumb and press again</b>.</p>`],
   diag: () => ['Diagnostics', `<p>A test page for the <b>real car</b>. It sends manual commands and runs short guided tests: assist levels, what happens when commands stop, steering bytes 7 and 9, the start/finish tile and the battery scale.</p>

@@ -10,6 +10,8 @@ function load() {
   try { c = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { c = { ...DEFAULTS }; }
   // v2: swipe became the default shifter. Older saved settings get it once; later choices are kept.
   if (!(c.ver >= 2)) { c.shifter = 'swipe'; c.ver = 2; }
+  // v3: the real-car test showed the old default assist 0x60 barely helps; High (0x22) became the default.
+  if (!(c.ver >= 3)) { if (c.assist === 0x60) c.assist = DEFAULT_ASSIST; c.ver = 3; }
   return c;
 }
 

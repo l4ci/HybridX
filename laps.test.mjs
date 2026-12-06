@@ -19,19 +19,22 @@ import { createLaps, onTile, reset, lapTime, formatLap, MIN_LAP_MS } from './js/
   assert.equal(onTile(l, 0x01, 4000), null);                  // debounce runs from the last COUNTED crossing
   assert.equal(l.lap, 2); }
 
-// Staying on the tile (or both codes in a row) counts once.
+// Staying on the tile counts once.
 { const l = createLaps(); onTile(l, 0x01, 0);
   for (let t = 1000; t < 9000; t += 500) assert.equal(onTile(l, 0x01, t), null);
-  assert.equal(onTile(l, 0x0a, 9500), null);                  // 0x01 -> 0x0a: still on the line
   assert.equal(l.lap, 1); }
 
-// Last / best update; 'best' only when an earlier best is beaten. Both codes count.
+// 0x0a is not start/finish: the real-car test saw it elsewhere on the track.
+{ const l = createLaps(); onTile(l, 0x01, 0); onTile(l, 0x02, 4000);
+  assert.equal(onTile(l, 0x0a, 8000), null); assert.equal(l.lap, 1); }
+
+// Last / best update; 'best' only when an earlier best is beaten.
 { const l = createLaps(); onTile(l, 0x01, 0);
-  onTile(l, 0x02, 5000); assert.equal(onTile(l, 0x0a, 10000), 'lap');     // 10 s, first finished lap
+  onTile(l, 0x02, 5000); assert.equal(onTile(l, 0x01, 10000), 'lap');     // 10 s, first finished lap
   assert.equal(l.last, 10000); assert.equal(l.best, 10000);
   onTile(l, 0x02, 15000); assert.equal(onTile(l, 0x01, 22000), 'lap');    // 12 s, slower
   assert.equal(l.last, 12000); assert.equal(l.best, 10000);
-  onTile(l, null, 25000); assert.equal(onTile(l, 0x0a, 31000), 'best');   // 9 s, null in between counts as "off the line"
+  onTile(l, null, 25000); assert.equal(onTile(l, 0x01, 31000), 'best');   // 9 s, null in between counts as "off the line"
   assert.equal(l.last, 9000); assert.equal(l.best, 9000); assert.equal(l.lap, 4); }
 
 // Reset clears everything, and the next crossing starts over.
