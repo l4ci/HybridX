@@ -3,6 +3,7 @@ import { ASSIST_LEVELS } from '../protocol.js';
 import { cfg, saveCfg } from './settings.js';
 import { $, state, drive, sim, engine, session } from './state.js';
 import { bindCarUi, setNotice } from './car-ui.js';
+import { onTap } from './tap.js';
 import { buildGauge, startGauge } from './gauge.js';
 import { render, initTouch, stepWheelReturn, resetTouch } from './input-touch.js';
 import { gearbox } from './gearbox-dom.js';
@@ -65,12 +66,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stop(
 addEventListener('blur', () => stop('blur'));
 
 // ---- Engine on/off ----
-$('engineBtn').onclick = () => {
+onTap($('engineBtn'), () => {
   const on = !drive.frame().engineOn;
   drive.engine(on);
   if (on) { state.engineStartAt = performance.now(); if (cfg.sound) engine.unlock(); }
   $('engineBtn').classList.toggle('on', on);
-};
+});
 
 $('openHelp').addEventListener('pointerdown', () => stop('menu'));   // the thumbs leave the controls
 
@@ -86,7 +87,7 @@ addEventListener('keydown', (e) => { if (e.code === 'Enter') startApp(); });
 
 // ---- Config menu ----
 // Opening the menu stops the car: the thumbs are off the controls while it is open.
-$('openConfig').onclick = () => { stop('menu'); $('config').classList.add('open'); };
+onTap($('openConfig'), () => { stop('menu'); $('config').classList.add('open'); });
 $('closeConfig').onclick = () => $('config').classList.remove('open');
 $('config').addEventListener('pointerdown', (e) => { if (e.target === $('config')) $('config').classList.remove('open'); });
 

@@ -140,3 +140,26 @@ test.describe('gamepad release', () => {
     });
   });
 });
+
+// iOS fires no click while another finger is down, so buttons used while driving react to the pointer.
+test.describe('buttons while a thumb holds the gas', () => {
+  for (const [id, check] of [
+    ['openConfig', (p) => expect(p.locator('#config')).toHaveClass(/open/)],
+    ['engineBtn', (p) => expect(p.locator('#engineBtn')).not.toHaveClass(/\bon\b/)],
+  ]) {
+    test(`#${id} works with a second finger`, async ({ app: p }) => {
+      await connect(p);
+      const T = await touchSession(p);
+      const tz = (await pointIn(p, '#throttleTrack')).box;
+      const gas = { x: tz.x + tz.width / 2, y: tz.y + tz.height * 0.2, id: 1 };
+      const b = (await pointIn(p, '#' + id)).box;
+      const tap = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 2 };
+      await T.start([gas]);
+      await waitFrame(p, (f) => f.thr > 0);
+      await T.start([gas, tap]);
+      await T.end([tap]);
+      await check(p);
+      await T.end();
+    });
+  }
+});

@@ -2,6 +2,7 @@
 // Laps survive a reconnect. Only a tap on the strip (or a page reload) clears them.
 import { createLaps, onTile, reset, lapTime, formatLap } from './laps.js';
 import { $ } from './state.js';
+import { onTap } from './tap.js';
 
 const laps = createLaps();
 const shown = {};   // last text per element: skip DOM writes when nothing changed
@@ -30,7 +31,7 @@ export function lapTile(tile) {
 }
 
 export function initLapPanel() {
-  $('laps').onclick = () => { reset(laps); render(); flash('flash-reset'); };
+  onTap($('laps'), () => { reset(laps); render(); flash('flash-reset'); });
   setInterval(render, 100);   // the running lap time ticks between telemetry packets
   render();
 }
